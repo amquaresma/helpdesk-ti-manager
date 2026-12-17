@@ -1,8 +1,10 @@
 {
   "name": "helpdesk-ti-manager",
-  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "moby": false
+    }
   },
   "forwardPorts": [3000, 5173, 5432],
   "portsAttributes": {
@@ -10,7 +12,7 @@
     "5173": { "label": "Web" },
     "5432": { "label": "Postgres", "onAutoForward": "ignore" }
   },
-  "postCreateCommand": "cp -n .env.example .env; cp -n apps/api/.env.example apps/api/.env; npm install",
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
   "customizations": {
     "vscode": {
       "extensions": [
