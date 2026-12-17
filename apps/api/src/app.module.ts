@@ -1,0 +1,38 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { AuditoriaModule } from './auditoria/auditoria.module';
+import { AuthModule } from './auth/auth.module';
+import { ClientesModule } from './clientes/clientes.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { PerfisGuard } from './common/guards/perfis.guard';
+import { OrganizacaoModule } from './organizacao/organizacao.module';
+import { DbModule } from './db/db.module';
+import { SetupModule } from './setup/setup.module';
+import { UsuariosModule } from './usuarios/usuarios.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    JwtModule.register({
+      global: true,
+      secret: process.env.JWT_SECRET,
+      signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN ?? '8h') as `${number}h` },
+    }),
+    DbModule,
+    AuditoriaModule,
+    SetupModule,
+    AuthModule,
+    ClientesModule,
+    OrganizacaoModule,
+    UsuariosModule,
+  ],
+  providers: [
+    // Toda rota exige login, exceto as marcadas com @Publico()
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Rotas com @Perfis(...) exigem um dos perfis listados
+    { provide: APP_GUARD, useClass: PerfisGuard },
+  ],
+})
+export class AppModule {}
