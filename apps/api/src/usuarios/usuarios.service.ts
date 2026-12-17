@@ -10,7 +10,13 @@ import { and, asc, eq, ilike, inArray, or, SQL } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AuthService, COLUNAS_USUARIO_PUBLICO } from '../auth/auth.service';
 import { ClientesService } from '../clientes/clientes.service';
-import { clienteDoEscopo, ehEquipeTi, PERFIS_EQUIPE_TI, UsuarioAutenticado } from '../common/tipos';
+import {
+  clienteDoEscopo,
+  ehEquipeTi,
+  NOMES_PERFIL,
+  PERFIS_EQUIPE_TI,
+  UsuarioAutenticado,
+} from '../common/tipos';
 import { Db, ehViolacaoUnica, InjectDb } from '../db/db.module';
 import { Perfil, salas, usuarios } from '../db/schema';
 import { OrganizacaoService } from '../organizacao/organizacao.service';
@@ -117,7 +123,8 @@ export class UsuariosService {
         acao: 'CRIAR',
         entidade: 'Usuario',
         entidadeId: novo.id,
-        dados: semSenha,
+        descricao: `Cadastrou ${NOMES_PERFIL[dto.perfil].toLowerCase()} "${dto.nome.trim()}"`,
+        dados: { ...semSenha, nome: dto.nome.trim(), email: dto.email.trim().toLowerCase() },
       });
       return this.buscar(novo.id);
     } catch (erro) {
@@ -162,7 +169,8 @@ export class UsuariosService {
         acao: dto.ativo === false ? 'DESATIVAR' : 'ATUALIZAR',
         entidade: 'Usuario',
         entidadeId: id,
-        dados: dto,
+        descricao: `${dto.ativo === false ? 'Desativou' : dto.ativo === true && !atual.ativo ? 'Reativou' : 'Atualizou'} o usuário "${dto.nome?.trim() ?? atual.nome}"`,
+        dados: { ...dto, nome: dto.nome?.trim(), email: dto.email?.trim().toLowerCase() },
       });
       return this.buscar(id);
     } catch (erro) {
@@ -202,6 +210,7 @@ export class UsuariosService {
       acao: 'REDEFINIR_SENHA',
       entidade: 'Usuario',
       entidadeId: id,
+      descricao: `Redefiniu a senha de "${alvo.nome}"`,
     });
     return { ok: true };
   }
@@ -220,6 +229,7 @@ export class UsuariosService {
       acao: 'TROCAR_SENHA',
       entidade: 'Usuario',
       entidadeId: usuarioId,
+      descricao: 'Trocou a própria senha',
     });
     return { ok: true };
   }

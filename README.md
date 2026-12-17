@@ -37,7 +37,15 @@ npm run dev:web    # Front em http://localhost:5173
 
 Abra o front e o **assistente de instalação** aparece: nome da organização, cor, modo (TI interna/MSP) e a conta do administrador.
 
-Para pular o assistente e já ter dados de exemplo: `npm run db:seed -w apps/api` (com o banco vazio, depois de `npm run db:migrate`). Login: `admin@demo.local` / `senha1234`.
+Para pular o assistente e já ter dados de exemplo: `npm run db:seed` (com o banco vazio, depois de `npm run db:migrate`). Vem com equipe, chamados e procedimentos de exemplo. Todos usam a senha `senha1234`:
+
+| Login | Perfil |
+|---|---|
+| `admin@demo.local` | Administrador |
+| `carlos@demo.local` | Gestor de TI |
+| `ana@demo.local` / `lucas@demo.local` | Técnicos |
+| `juliana@demo.local` | Gestora (RH) |
+| `joao@demo.local` | Colaborador |
 
 ## Rodando em produção
 
@@ -58,6 +66,11 @@ apps/
       db/schema.ts        tabelas, enums e relações
       common/             guards de login/perfil, decorators, tipos
       setup/              assistente de instalação e configuração
+      chamados/           chamados, SLA, atribuição, avaliação
+      artigos/            armário digital (busca, versões)
+      anexos/             upload e download protegido de arquivos
+      categorias/         categorias de atendimento
+      notificacoes/       avisos dentro do sistema
       auth/               login e sessão
       clientes/           clientes (modo MSP)
       organizacao/        unidades, setores e salas
@@ -65,7 +78,7 @@ apps/
       auditoria/          registro de todas as ações
   web/
     src/
-      paginas/            Setup, Login, Painel, Organização, Usuários, Clientes, Auditoria
+      paginas/            Painel, Chamados, Armário digital, Configurações, Organização, Usuários, Clientes, Auditoria
       componentes/        Layout e componentes de UI
 ```
 
@@ -89,6 +102,21 @@ apps/
 
 **Regra do modo MSP:** a tabela `clientes` sempre existe. No modo interno há um único cliente (`principal = true`), escondido da interface. A equipe de TI (`ADMIN`, `GESTOR_TI`, `TECNICO`) não pertence a nenhum cliente e atende todos; `GESTOR` e `COLABORADOR` sempre pertencem a um, e só enxergam os dados dele.
 
+## Chamados
+
+- **Abertura:** resumo, categoria, criticidade, descrição, "já tentou reiniciar?", local do problema, observações e anexos (fotos, PDF, Office, até 10 arquivos de 10 MB). Enquanto a pessoa escreve, o sistema sugere procedimentos do armário digital.
+- **Fluxo:** `Aberto → Em atendimento ⇄ Aguardando solicitante → Resolvido → Fechado` (ou `Cancelado`). Pedir informação, resolver, cancelar e reabrir exigem um texto.
+- **SLA:** prazos de 1ª resposta e de solução por criticidade, editáveis em Configurações. Mudar a criticidade recalcula os prazos.
+- **Integração com a disponibilidade:** quem assume um chamado vira "Em atendimento · Chamado #N"; ao terminar o último, volta para "Disponível".
+- **Notas internas:** só a equipe de TI vê (inclusive os anexos delas).
+- **Avaliação:** o solicitante confirma a solução com nota de 1 a 5, ou reabre.
+
+Os arquivos ficam em `apps/api/uploads` (ou em `UPLOADS_DIR`). No Docker, ficam no volume `uploads`. **Inclua essa pasta no backup**, junto com o banco.
+
+## Armário digital
+
+Procedimentos em Markdown, com categoria, palavras-chave, imagens, histórico de versões e visibilidade (**só TI** ou **todos**). A busca entende português: procurar "impressoras" acha "impressora". Técnicos vinculam o procedimento usado ao chamado.
+
 ## Princípios
 
 - **Disponibilidade é informada pela própria pessoa**, nunca rastreada.
@@ -99,7 +127,8 @@ apps/
 ## Roadmap
 
 - [x] **Fase 1 — Base**: instalação, modos interno/MSP, estrutura organizacional, usuários, perfis, disponibilidade, auditoria
-- [ ] **Fase 2 — Núcleo**: chamados (filas, SLA, criticidade, anexos), armário digital, notificações, login via LDAP/AD
+- [x] **Fase 2 — Núcleo**: chamados (filas, SLA, criticidade, anexos, avaliação), armário digital, notificações no sistema
+- [ ] **Fase 2.1**: login via LDAP/AD, notificações por e-mail, fechamento automático de resolvidos
 - [ ] **Fase 3 — Recursos**: patrimônio com etiqueta QR, estoque integrado aos chamados, termo de responsabilidade, licenças e garantias, importação de planilhas
 - [ ] **Fase 4 — Comunicação**: chat (canais, mensagens diretas, chat do chamado), comunicados com confirmação de leitura, incidente em massa
 - [ ] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa

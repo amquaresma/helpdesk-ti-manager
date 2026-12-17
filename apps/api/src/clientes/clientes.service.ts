@@ -34,12 +34,14 @@ export class ClientesService {
     if ((await this.setup.modo()) !== 'MSP') {
       throw new ForbiddenException('Cadastro de clientes só existe no modo MSP');
     }
+    dados = { ...dados, nome: dados.nome.trim(), documento: dados.documento?.trim() || undefined };
     const [cliente] = await this.db.insert(clientes).values(dados).returning();
     await this.auditoria.registrar({
       usuarioId,
       acao: 'CRIAR',
       entidade: 'Cliente',
       entidadeId: cliente.id,
+      descricao: `Cadastrou o cliente "${cliente.nome}"`,
       dados,
     });
     return cliente;
@@ -51,12 +53,19 @@ export class ClientesService {
     usuarioId: string,
   ) {
     await this.buscar(id);
+    dados = { ...dados, nome: dados.nome?.trim() };
     const [cliente] = await this.db.update(clientes).set(dados).where(eq(clientes.id, id)).returning();
     await this.auditoria.registrar({
       usuarioId,
       acao: 'ATUALIZAR',
       entidade: 'Cliente',
       entidadeId: id,
+      descricao:
+        dados.ativo === false
+          ? `Desativou o cliente "${cliente.nome}"`
+          : dados.ativo === true
+            ? `Reativou o cliente "${cliente.nome}"`
+            : `Atualizou o cliente "${cliente.nome}"`,
       dados,
     });
     return cliente;

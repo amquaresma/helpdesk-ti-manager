@@ -1,0 +1,178 @@
+import {
+  BadRequestException,
+  Controller,
+  ForbiddenException,
+  Get,
+  Global,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Res,
+} from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import type { Response } from 'express';
+import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { extname, join, resolve, sep } from 'node:path';
+import { UsuarioAtual } from '../common/decorators';
+import { ehEquipeTi, UsuarioAutenticado } from '../common/tipos';
+import { Db, InjectDb } from '../db/db.module';
+import { anexos, artigos, chamados, interacoes } from '../db/schema';
+
+export const LIMITE_ARQUIVO = 10 * 1024 * 1024; // 10 MB
+export const MAX_ARQUIVOS = 10;
+
+/** Extensões aceitas → tipo MIME servido. SVG e HTML ficam de fora (podem carregar scripts). */
+const PERMITIDOS: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain',
+  '.log': 'text/plain',
+  '.csv': 'text/csv',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.zip': 'application/zip',
+};
+
+const pastaUploads = () => resolve(process.env.UPLOADS_DIR ?? join(process.cwd(), 'uploads'));
+
+interface Destino {
+  chamadoId?: string;
+  interacaoId?: string;
+  artigoId?: string;
+}
+
+@Injectable()
+export class AnexosService {
+  constructor(@InjectDb() private readonly db: Db) {}
+
+  /** Valida e grava os arquivos em disco; registra cada um no banco. */
+  async salvar(arquivos: Express.Multer.File[] | undefined, destino: Destino, usuarioId: string) {
+    if (!arquivos?.length) throw new BadRequestException('Nenhum arquivo enviado');
+    for (const a of arquivos) {
+      if (!PERMITIDOS[extname(a.originalname).toLowerCase()]) {
+        throw new BadRequestException(
+          `Tipo de arquivo não permitido: ${a.originalname}. Aceitos: ${Object.keys(PERMITIDOS).join(', ')}`,
+        );
+      }
+    }
+
+    const agora = new Date();
+    const subpasta = join(String(agora.getFullYear()), String(agora.getMonth() + 1).padStart(2, '0'));
+    await mkdir(join(pastaUploads(), subpasta), { recursive: true });
+
+    const gravados: string[] = [];
+    try {
+      const linhas = [];
+      for (const a of arquivos) {
+        const ext = extname(a.originalname).toLowerCase();
+        const caminho = join(subpasta, `${randomUUID()}${ext}`);
+        await writeFile(join(pastaUploads(), caminho), a.buffer);
+        gravados.push(caminho);
+        linhas.push({
+          ...destino,
+          // multer entrega o nome em latin1; converte para não estragar acentos
+          nomeOriginal: Buffer.from(a.originalname, 'latin1').toString('utf8'),
+          mimeType: PERMITIDOS[ext],
+          tamanho: a.size,
+          caminho,
+          enviadoPorId: usuarioId,
+        });
+      }
+      return await this.db.insert(anexos).values(linhas).returning({
+        id: anexos.id,
+        nomeOriginal: anexos.nomeOriginal,
+        mimeType: anexos.mimeType,
+        tamanho: anexos.tamanho,
+        interacaoId: anexos.interacaoId,
+        criadoEm: anexos.criadoEm,
+      });
+    } catch (erro) {
+      // não deixa arquivo órfão no disco se o banco falhar
+      await Promise.all(gravados.map((c) => unlink(join(pastaUploads(), c)).catch(() => {})));
+      throw erro;
+    }
+  }
+
+  /** Entrega o arquivo se o usuário puder ver o chamado ou o artigo a que ele pertence. */
+  async baixar(id: string, usuario: UsuarioAutenticado, res: Response) {
+    const anexo = await this.db.query.anexos.findFirst({ where: eq(anexos.id, id) });
+    if (!anexo) throw new NotFoundException('Arquivo não encontrado');
+    await this.validarAcesso(anexo, usuario);
+
+    const caminho = resolve(pastaUploads(), anexo.caminho);
+    if (!caminho.startsWith(pastaUploads() + sep)) throw new ForbiddenException();
+
+    const inline = anexo.mimeType.startsWith('image/') || anexo.mimeType === 'application/pdf';
+    res.setHeader('Content-Type', anexo.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Disposition',
+      `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(anexo.nomeOriginal)}`,
+    );
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    createReadStream(caminho)
+      .on('error', () => res.status(404).end())
+      .pipe(res);
+  }
+
+  private async validarAcesso(anexo: typeof anexos.$inferSelect, usuario: UsuarioAutenticado) {
+    const ti = ehEquipeTi(usuario.perfil);
+    const negado = new ForbiddenException('Você não tem acesso a este arquivo');
+
+    if (anexo.chamadoId) {
+      if (ti) return;
+      const chamado = await this.db.query.chamados.findFirst({ where: eq(chamados.id, anexo.chamadoId) });
+      if (!chamado) throw negado;
+      const dono = chamado.solicitanteId === usuario.id;
+      const gestorDoCliente = usuario.perfil === 'GESTOR' && chamado.clienteId === usuario.clienteId;
+      if (!dono && !gestorDoCliente) throw negado;
+      if (anexo.interacaoId) {
+        const interacao = await this.db.query.interacoes.findFirst({
+          where: eq(interacoes.id, anexo.interacaoId),
+        });
+        if (interacao?.tipo === 'NOTA_INTERNA') throw negado;
+      }
+      return;
+    }
+
+    if (anexo.artigoId) {
+      const artigo = await this.db.query.artigos.findFirst({ where: eq(artigos.id, anexo.artigoId) });
+      if (!artigo) throw negado;
+      if (!ti && (artigo.visibilidade !== 'TODOS' || artigo.status !== 'PUBLICADO')) throw negado;
+      return;
+    }
+    throw negado;
+  }
+}
+
+@Controller('anexos')
+export class AnexosController {
+  constructor(private readonly anexos: AnexosService) {}
+
+  @Get(':id')
+  baixar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Res() res: Response,
+  ) {
+    return this.anexos.baixar(id, u, res);
+  }
+}
+
+@Global()
+@Module({
+  controllers: [AnexosController],
+  providers: [AnexosService],
+  exports: [AnexosService],
+})
+export class AnexosModule {}

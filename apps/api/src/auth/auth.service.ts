@@ -50,6 +50,7 @@ export class AuthService {
       acao: 'LOGIN',
       entidade: 'Usuario',
       entidadeId: usuario.id,
+      descricao: 'Entrou no sistema',
       ip,
     });
 

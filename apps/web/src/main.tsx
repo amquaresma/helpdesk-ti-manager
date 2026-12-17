@@ -3,9 +3,16 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './componentes/Layout';
 import './index.css';
+import Armario from './paginas/Armario';
+import Artigo from './paginas/Artigo';
 import Auditoria from './paginas/Auditoria';
+import Chamado from './paginas/Chamado';
+import Chamados from './paginas/Chamados';
 import Clientes from './paginas/Clientes';
+import Configuracoes from './paginas/Configuracoes';
+import EditarArtigo from './paginas/EditarArtigo';
 import Login from './paginas/Login';
+import NovoChamado from './paginas/NovoChamado';
 import Organizacao from './paginas/Organizacao';
 import Painel from './paginas/Painel';
 import Setup from './paginas/Setup';
@@ -32,6 +39,14 @@ function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Painel />} />
+        <Route path="chamados" element={<Chamados />} />
+        <Route path="chamados/novo" element={<NovoChamado />} />
+        <Route path="chamados/:id" element={<Chamado />} />
+        <Route path="armario" element={<Armario />} />
+        <Route path="armario/novo" element={<EditarArtigo />} />
+        <Route path="armario/:id" element={<Artigo />} />
+        <Route path="armario/:id/editar" element={<EditarArtigo key="editar" />} />
+        <Route path="configuracoes" element={<Configuracoes />} />
         <Route path="organizacao" element={<Organizacao />} />
         <Route path="usuarios" element={<Usuarios />} />
         <Route path="clientes" element={<Clientes />} />

@@ -12,6 +12,14 @@ export interface PayloadToken {
   sub: string;
 }
 
+export const NOMES_PERFIL: Record<Perfil, string> = {
+  ADMIN: 'Administrador',
+  GESTOR_TI: 'Gestor de TI',
+  TECNICO: 'Técnico',
+  GESTOR: 'Gestor',
+  COLABORADOR: 'Colaborador',
+};
+
 /** Perfis que formam a equipe de TI (atendem todos os clientes). */
 export const PERFIS_EQUIPE_TI: Perfil[] = ['ADMIN', 'GESTOR_TI', 'TECNICO'];
 

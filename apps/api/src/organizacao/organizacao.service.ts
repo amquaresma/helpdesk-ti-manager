@@ -50,19 +50,26 @@ export class OrganizacaoService {
     const [unidade] = await this.salvar(() =>
       this.db
         .insert(unidades)
-        .values({ clienteId, nome: dto.nome.trim(), endereco: dto.endereco })
+        .values({ clienteId, nome: dto.nome.trim(), endereco: dto.endereco?.trim() || null })
         .returning(),
     );
-    await this.registrar(usuarioId, 'CRIAR', 'Unidade', unidade.id, { ...dto, clienteId });
+    await this.registrar(usuarioId, 'CRIAR', 'Unidade', unidade.id, `Criou a unidade "${unidade.nome}"`, {
+      nome: unidade.nome,
+      endereco: unidade.endereco,
+    });
     return unidade;
   }
 
   async atualizarUnidade(id: string, dto: AtualizarUnidadeDto, usuarioId: string) {
     const [unidade] = await this.salvar(() =>
-      this.db.update(unidades).set(dto).where(eq(unidades.id, id)).returning(),
+      this.db
+        .update(unidades)
+        .set({ ...dto, nome: dto.nome?.trim(), endereco: dto.endereco?.trim() })
+        .where(eq(unidades.id, id))
+        .returning(),
     );
     if (!unidade) throw new NotFoundException('Unidade não encontrada');
-    await this.registrar(usuarioId, 'ATUALIZAR', 'Unidade', id, dto);
+    await this.registrar(usuarioId, 'ATUALIZAR', 'Unidade', id, this.frase('a unidade', unidade.nome, dto.ativo), dto);
     return unidade;
   }
 
@@ -74,39 +81,59 @@ export class OrganizacaoService {
     const [setor] = await this.salvar(() =>
       this.db.insert(setores).values({ unidadeId: dto.unidadeId, nome: dto.nome.trim() }).returning(),
     );
-    await this.registrar(usuarioId, 'CRIAR', 'Setor', setor.id, dto);
+    await this.registrar(
+      usuarioId,
+      'CRIAR',
+      'Setor',
+      setor.id,
+      `Criou o setor "${setor.nome}" na unidade "${unidade.nome}"`,
+      { nome: setor.nome, unidade: unidade.nome },
+    );
     return setor;
   }
 
   async atualizarSetor(id: string, dto: AtualizarSetorDto, usuarioId: string) {
     const [setor] = await this.salvar(() =>
-      this.db.update(setores).set(dto).where(eq(setores.id, id)).returning(),
+      this.db.update(setores).set({ ...dto, nome: dto.nome?.trim() }).where(eq(setores.id, id)).returning(),
     );
     if (!setor) throw new NotFoundException('Setor não encontrado');
-    await this.registrar(usuarioId, 'ATUALIZAR', 'Setor', id, dto);
+    await this.registrar(usuarioId, 'ATUALIZAR', 'Setor', id, this.frase('o setor', setor.nome, dto.ativo), dto);
     return setor;
   }
 
   // ---------- Salas ----------
 
   async criarSala(dto: CriarSalaDto, usuarioId: string) {
-    await this.clienteDoSetor(dto.setorId); // valida que o setor existe
+    const setor = await this.db.query.setores.findFirst({ where: eq(setores.id, dto.setorId) });
+    if (!setor) throw new NotFoundException('Setor não encontrado');
     const [sala] = await this.salvar(() =>
       this.db
         .insert(salas)
-        .values({ setorId: dto.setorId, nome: dto.nome.trim(), andar: dto.andar })
+        .values({ setorId: dto.setorId, nome: dto.nome.trim(), andar: dto.andar?.trim() || null })
         .returning(),
     );
-    await this.registrar(usuarioId, 'CRIAR', 'Sala', sala.id, dto);
+    const andar = sala.andar ? ` (${sala.andar}${/^\d+$/.test(sala.andar) ? 'º' : ''} andar)` : '';
+    await this.registrar(
+      usuarioId,
+      'CRIAR',
+      'Sala',
+      sala.id,
+      `Criou a sala "${sala.nome}"${andar} no setor "${setor.nome}"`,
+      { nome: sala.nome, andar: sala.andar, setor: setor.nome },
+    );
     return sala;
   }
 
   async atualizarSala(id: string, dto: AtualizarSalaDto, usuarioId: string) {
     const [sala] = await this.salvar(() =>
-      this.db.update(salas).set(dto).where(eq(salas.id, id)).returning(),
+      this.db
+        .update(salas)
+        .set({ ...dto, nome: dto.nome?.trim(), andar: dto.andar?.trim() })
+        .where(eq(salas.id, id))
+        .returning(),
     );
     if (!sala) throw new NotFoundException('Sala não encontrada');
-    await this.registrar(usuarioId, 'ATUALIZAR', 'Sala', id, dto);
+    await this.registrar(usuarioId, 'ATUALIZAR', 'Sala', id, this.frase('a sala', sala.nome, dto.ativo), dto);
     return sala;
   }
 
@@ -134,7 +161,19 @@ export class OrganizacaoService {
     }
   }
 
-  private registrar(usuarioId: string, acao: string, entidade: string, id: string, dados: object) {
-    return this.auditoria.registrar({ usuarioId, acao, entidade, entidadeId: id, dados });
+  private registrar(
+    usuarioId: string,
+    acao: string,
+    entidade: string,
+    id: string,
+    descricao: string,
+    dados: object,
+  ) {
+    return this.auditoria.registrar({ usuarioId, acao, entidade, entidadeId: id, descricao, dados });
+  }
+
+  private frase(artigo: string, nome: string, ativo?: boolean) {
+    const verbo = ativo === false ? 'Desativou' : ativo === true ? 'Reativou' : 'Atualizou';
+    return `${verbo} ${artigo} "${nome}"`;
   }
 }

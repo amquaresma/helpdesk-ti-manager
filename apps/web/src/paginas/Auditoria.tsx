@@ -32,8 +32,7 @@ export default function Auditoria() {
                 <tr>
                   <th className="px-4 py-3 font-medium">Quando</th>
                   <th className="px-4 py-3 font-medium">Quem</th>
-                  <th className="px-4 py-3 font-medium">Ação</th>
-                  <th className="px-4 py-3 font-medium">Detalhes</th>
+                  <th className="px-4 py-3 font-medium">O que foi feito</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -42,11 +41,13 @@ export default function Auditoria() {
                     <td className="whitespace-nowrap px-4 py-3 text-slate-500">{new Date(i.criadoEm).toLocaleString('pt-BR')}</td>
                     <td className="px-4 py-3">{i.usuario?.nome ?? '—'}</td>
                     <td className="px-4 py-3">
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{i.acao}</span>{' '}
-                      <span className="text-slate-600">{i.entidade}</span>
-                    </td>
-                    <td className="max-w-md truncate px-4 py-3 font-mono text-xs text-slate-500" title={JSON.stringify(i.dados)}>
-                      {i.dados ? JSON.stringify(i.dados) : i.ip ?? ''}
+                      <p className="text-slate-800">{i.descricao ?? `${i.acao} ${i.entidade}`}</p>
+                      {i.dados != null && (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-600">detalhes técnicos</summary>
+                          <pre className="mt-1 max-w-2xl overflow-x-auto rounded bg-slate-50 p-2 text-[11px] text-slate-600">{JSON.stringify(i.dados, null, 2)}</pre>
+                        </details>
+                      )}
                     </td>
                   </tr>
                 ))}

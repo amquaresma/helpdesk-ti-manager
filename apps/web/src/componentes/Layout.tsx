@@ -9,12 +9,14 @@ import {
   MessagesSquare,
   Monitor,
   ScrollText,
+  Settings,
   Ticket,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { api } from '../api';
+import Notificacoes from './Notificacoes';
 import { useSessao } from '../sessao';
 import { EQUIPE_TI, NOMES_PERFIL, Perfil, STATUS, StatusDisponibilidade } from '../tipos';
 
@@ -28,14 +30,15 @@ interface ItemMenu {
 
 const MENU: ItemMenu[] = [
   { rotulo: 'Painel', para: '/', icone: LayoutDashboard },
-  { rotulo: 'Chamados', icone: Ticket },
-  { rotulo: 'Armário digital', icone: BookOpen },
+  { rotulo: 'Chamados', para: '/chamados', icone: Ticket },
+  { rotulo: 'Armário digital', para: '/armario', icone: BookOpen },
   { rotulo: 'Patrimônio', icone: Monitor },
   { rotulo: 'Estoque', icone: Boxes },
   { rotulo: 'Chat', icone: MessagesSquare },
   { rotulo: 'Organização', para: '/organizacao', icone: Building2 },
   { rotulo: 'Usuários', para: '/usuarios', icone: Users, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO', 'GESTOR'] },
   { rotulo: 'Clientes', para: '/clientes', icone: Briefcase, perfis: ['ADMIN', 'GESTOR_TI'], soMsp: true },
+  { rotulo: 'Configurações', para: '/configuracoes', icone: Settings, perfis: ['ADMIN', 'GESTOR_TI'] },
   { rotulo: 'Auditoria', para: '/auditoria', icone: ScrollText, perfis: ['ADMIN'] },
 ];
 
@@ -75,7 +78,7 @@ export default function Layout() {
               <NavLink
                 key={rotulo}
                 to={para}
-                end
+                end={para === '/'}
                 onClick={() => setMenuAberto(false)}
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
@@ -102,6 +105,7 @@ export default function Layout() {
             <Menu size={20} />
           </button>
           <div className="ml-auto flex items-center gap-4">
+            <Notificacoes />
             {EQUIPE_TI.includes(usuario.perfil) && (
               <label className="flex items-center gap-2 text-sm">
                 <span className={`h-2.5 w-2.5 rounded-full ${STATUS[usuario.status].cor}`} />

@@ -81,6 +81,7 @@ export class SetupService {
       acao: 'SETUP',
       entidade: 'Configuracao',
       entidadeId: '1',
+      descricao: `Instalou o sistema para "${nome}" no modo ${dto.modo === 'MSP' ? 'MSP' : 'TI interna'}`,
       dados: { modo: dto.modo, nomeOrganizacao: nome },
     });
 
@@ -90,7 +91,7 @@ export class SetupService {
   async atualizar(dto: AtualizarConfiguracaoDto, usuarioId: string) {
     const [config] = await this.db
       .update(configuracao)
-      .set(dto)
+      .set({ ...dto, nomeOrganizacao: dto.nomeOrganizacao?.trim() })
       .where(eq(configuracao.id, 1))
       .returning();
     await this.auditoria.registrar({
@@ -98,6 +99,7 @@ export class SetupService {
       acao: 'ATUALIZAR',
       entidade: 'Configuracao',
       entidadeId: '1',
+      descricao: 'Alterou a configuração da organização',
       dados: dto,
     });
     return config;

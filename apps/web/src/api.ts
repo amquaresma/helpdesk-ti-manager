@@ -52,3 +52,35 @@ export async function api<T>(caminho: string, opcoes: { metodo?: string; corpo?:
   }
   return dados as T;
 }
+
+/** Envia arquivos (multipart). O campo dos arquivos é sempre "arquivos". */
+export async function enviarArquivos<T>(caminho: string, arquivos: File[], campos: Record<string, string> = {}): Promise<T> {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(campos)) form.append(k, v);
+  for (const a of arquivos) form.append('arquivos', a);
+  const token = lerToken();
+  const resposta = await fetch(`/api${caminho}`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const dados = await resposta.json().catch(() => null);
+  if (!resposta.ok) {
+    const msg = dados?.message;
+    const texto = resposta.status === 413 ? 'Arquivo grande demais (máximo 10 MB cada)' : msg;
+    throw new ErroApi(Array.isArray(texto) ? texto.join(' · ') : (texto ?? 'Erro ao enviar arquivos'), resposta.status);
+  }
+  return dados as T;
+}
+
+/** Baixa um anexo com o token (img e links comuns não mandam o cabeçalho de login). */
+export async function baixarBlob(caminho: string): Promise<Blob> {
+  const token = lerToken();
+  const resposta = await fetch(`/api${caminho}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!resposta.ok) throw new ErroApi('Não foi possível baixar o arquivo', resposta.status);
+  return resposta.blob();
+}
+
+export const LIMITE_ARQUIVO = 10 * 1024 * 1024;

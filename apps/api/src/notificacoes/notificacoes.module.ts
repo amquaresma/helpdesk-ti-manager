@@ -1,0 +1,85 @@
+import { Controller, Get, Global, Injectable, Module, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { UsuarioAtual } from '../common/decorators';
+import { UsuarioAutenticado } from '../common/tipos';
+import { Db, InjectDb } from '../db/db.module';
+import { notificacoes } from '../db/schema';
+
+export interface NovaNotificacao {
+  titulo: string;
+  texto?: string;
+  link?: string;
+}
+
+@Injectable()
+export class NotificacoesService {
+  constructor(@InjectDb() private readonly db: Db) {}
+
+  /** Envia a mesma notificação para várias pessoas (ignora repetidos e quem causou o evento). */
+  async notificar(usuarioIds: (string | null | undefined)[], n: NovaNotificacao, exceto?: string) {
+    const destinos = [...new Set(usuarioIds.filter((id): id is string => !!id && id !== exceto))];
+    if (destinos.length === 0) return;
+    try {
+      await this.db.insert(notificacoes).values(destinos.map((usuarioId) => ({ usuarioId, ...n })));
+    } catch (erro) {
+      console.error('Falha ao criar notificação', erro);
+    }
+  }
+
+  async listar(usuarioId: string) {
+    const [itens, [{ naoLidas }]] = await Promise.all([
+      this.db.query.notificacoes.findMany({
+        where: eq(notificacoes.usuarioId, usuarioId),
+        orderBy: desc(notificacoes.criadoEm),
+        limit: 30,
+      }),
+      this.db
+        .select({ naoLidas: count() })
+        .from(notificacoes)
+        .where(and(eq(notificacoes.usuarioId, usuarioId), eq(notificacoes.lida, false))),
+    ]);
+    return { itens, naoLidas };
+  }
+
+  async marcarLida(usuarioId: string, ids?: string[]) {
+    await this.db
+      .update(notificacoes)
+      .set({ lida: true })
+      .where(
+        and(
+          eq(notificacoes.usuarioId, usuarioId),
+          eq(notificacoes.lida, false),
+          ids ? inArray(notificacoes.id, ids) : undefined,
+        ),
+      );
+    return { ok: true };
+  }
+}
+
+@Controller('notificacoes')
+export class NotificacoesController {
+  constructor(private readonly notificacoes: NotificacoesService) {}
+
+  @Get()
+  listar(@UsuarioAtual() u: UsuarioAutenticado) {
+    return this.notificacoes.listar(u.id);
+  }
+
+  @Patch(':id/lida')
+  lida(@Param('id', ParseUUIDPipe) id: string, @UsuarioAtual() u: UsuarioAutenticado) {
+    return this.notificacoes.marcarLida(u.id, [id]);
+  }
+
+  @Post('ler-todas')
+  lerTodas(@UsuarioAtual() u: UsuarioAutenticado) {
+    return this.notificacoes.marcarLida(u.id);
+  }
+}
+
+@Global()
+@Module({
+  controllers: [NotificacoesController],
+  providers: [NotificacoesService],
+  exports: [NotificacoesService],
+})
+export class NotificacoesModule {}

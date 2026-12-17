@@ -8,6 +8,8 @@ export interface RegistroAuditoria {
   acao: string;
   entidade: string;
   entidadeId?: string | null;
+  /** Frase legível que aparece na tela de auditoria. */
+  descricao?: string;
   dados?: unknown;
   ip?: string | null;
 }

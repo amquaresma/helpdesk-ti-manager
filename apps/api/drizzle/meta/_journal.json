@@ -8,6 +8,20 @@
       "when": 1797532676382,
       "tag": "0000_inicial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797536372298,
+      "tag": "0001_fase2_chamados_armario",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797536384340,
+      "tag": "0002_dados_padrao",
+      "breakpoints": true
     }
   ]
 }

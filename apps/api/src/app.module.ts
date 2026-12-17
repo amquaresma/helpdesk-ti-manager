@@ -2,10 +2,15 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { AnexosModule } from './anexos/anexos.module';
+import { ArtigosModule } from './artigos/artigos.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
 import { AuthModule } from './auth/auth.module';
+import { CategoriasModule } from './categorias/categorias.module';
+import { ChamadosModule } from './chamados/chamados.module';
 import { ClientesModule } from './clientes/clientes.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { NotificacoesModule } from './notificacoes/notificacoes.module';
 import { PerfisGuard } from './common/guards/perfis.guard';
 import { OrganizacaoModule } from './organizacao/organizacao.module';
 import { DbModule } from './db/db.module';
@@ -27,6 +32,12 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     ClientesModule,
     OrganizacaoModule,
     UsuariosModule,
+    // Fase 2
+    NotificacoesModule,
+    AnexosModule,
+    CategoriasModule,
+    ChamadosModule,
+    ArtigosModule,
   ],
   providers: [
     // Toda rota exige login, exceto as marcadas com @Publico()

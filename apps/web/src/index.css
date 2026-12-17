@@ -12,3 +12,23 @@
 body {
   @apply bg-slate-50 text-slate-800 antialiased;
 }
+
+/* Texto de artigos do armário digital (Markdown) */
+.prose-sistema {
+  @apply text-sm leading-relaxed text-slate-700;
+}
+.prose-sistema h1 { @apply mb-3 mt-6 text-xl font-semibold text-slate-900; }
+.prose-sistema h2 { @apply mb-2 mt-6 text-lg font-semibold text-slate-900; }
+.prose-sistema h3 { @apply mb-2 mt-4 font-semibold text-slate-900; }
+.prose-sistema p { @apply my-3; }
+.prose-sistema ul { @apply my-3 list-disc pl-6; }
+.prose-sistema ol { @apply my-3 list-decimal pl-6; }
+.prose-sistema li { @apply my-1; }
+.prose-sistema code { @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[13px] text-slate-800; }
+.prose-sistema pre { @apply my-3 overflow-x-auto rounded-lg bg-slate-900 p-4 text-slate-100; }
+.prose-sistema pre code { @apply bg-transparent p-0 text-slate-100; }
+.prose-sistema blockquote { @apply my-3 border-l-4 border-amber-300 bg-amber-50 py-2 pl-4 text-amber-900; }
+.prose-sistema hr { @apply my-6 border-slate-200; }
+.prose-sistema table { @apply my-3 w-full border-collapse text-left; }
+.prose-sistema th, .prose-sistema td { @apply border border-slate-200 px-3 py-1.5; }
+.prose-sistema th { @apply bg-slate-50 font-medium; }
