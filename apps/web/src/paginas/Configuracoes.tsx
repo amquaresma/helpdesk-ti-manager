@@ -12,6 +12,33 @@ const ABAS = [
   { id: 'email', rotulo: 'E-mail', soAdmin: true },
 ];
 
+/** Modo multi: o link que a equipe usa para entrar neste ambiente. */
+function EnderecoAmbiente() {
+  const { config } = useSessao();
+  const [copiado, setCopiado] = useState(false);
+  if (config?.modoInstalacao !== 'multi' || !config.slug) return null;
+  const link = `${window.location.origin}/entrar/${config.slug}`;
+  return (
+    <Cartao className="mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+      <div>
+        <p className="text-sm font-medium text-slate-900">Endereço de acesso da sua equipe</p>
+        <p className="font-mono text-sm text-slate-600">{link}</p>
+      </div>
+      <Botao
+        variante="secundario"
+        onClick={() => {
+          void navigator.clipboard?.writeText(link).then(() => {
+            setCopiado(true);
+            setTimeout(() => setCopiado(false), 2000);
+          });
+        }}
+      >
+        {copiado ? 'Copiado!' : 'Copiar link'}
+      </Botao>
+    </Cartao>
+  );
+}
+
 export default function Configuracoes() {
   const { usuario } = useSessao();
   const admin = usuario?.perfil === 'ADMIN';
@@ -22,6 +49,7 @@ export default function Configuracoes() {
   return (
     <>
       <Cabecalho titulo="Configurações" descricao="Atendimento, login de rede e envio de e-mails" />
+      <EnderecoAmbiente />
       <div className="mb-6 flex flex-wrap gap-1 border-b border-slate-200">
         {abas.map((a) => (
           <button

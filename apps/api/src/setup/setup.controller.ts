@@ -1,29 +1,42 @@
-import { Body, Controller, Get, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Ip, Param, Patch, Post, Query } from '@nestjs/common';
 
 import { Perfis, Publico, UsuarioAtual } from '../common/decorators';
 import { UsuarioAutenticado } from '../common/tipos';
 import { AtualizarConfiguracaoDto, ConcluirSetupDto } from './setup.dto';
 import { SetupService } from './setup.service';
 
-@Controller('setup')
+@Controller()
 export class SetupController {
   constructor(private readonly setup: SetupService) {}
 
-  /** Usado pelo front para decidir entre a tela de instalação e o login. */
+  /** Antes do login: instalação, cadastro ou tela de login de um ambiente (?ambiente=slug). */
   @Publico()
-  @Get('status')
-  status() {
-    return this.setup.status();
+  @Get('setup/status')
+  status(@Query('ambiente') slug?: string) {
+    return this.setup.status(slug?.slice(0, 40));
+  }
+
+  /** Cria um ambiente (modo único: a instalação; modo multi: "Criar meu ambiente"). */
+  @Publico()
+  @Post('setup')
+  criar(@Body() dto: ConcluirSetupDto, @Ip() ip: string) {
+    return this.setup.criar(dto, ip);
   }
 
   @Publico()
-  @Post()
-  concluir(@Body() dto: ConcluirSetupDto) {
-    return this.setup.concluir(dto);
+  @Get('ambientes/disponivel/:slug')
+  disponivel(@Param('slug') slug: string) {
+    return this.setup.disponivel(slug.slice(0, 60));
+  }
+
+  /** Dados do ambiente de quem está logado (nome, cor, modo…). */
+  @Get('ambientes/atual')
+  atual() {
+    return this.setup.atual();
   }
 
   @Perfis('ADMIN')
-  @Patch('configuracao')
+  @Patch('setup/configuracao')
   atualizar(@Body() dto: AtualizarConfiguracaoDto, @UsuarioAtual() usuario: UsuarioAutenticado) {
     return this.setup.atualizar(dto, usuario.id);
   }

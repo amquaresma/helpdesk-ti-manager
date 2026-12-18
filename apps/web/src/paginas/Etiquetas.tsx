@@ -12,6 +12,8 @@ import { AtivoResumo, codigoAtivo, descricaoAtivo } from '../tipos';
  */
 export default function Etiquetas() {
   const { config } = useSessao();
+  // Modo multi: o código AT-00001 existe em cada ambiente, então a etiqueta leva o ambiente junto
+  const prefixo = config?.modoInstalacao === 'multi' && config.slug ? `${config.slug}/` : '';
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState('');
   const [tipos, setTipos] = useState<string[]>([]);
@@ -36,7 +38,7 @@ export default function Etiquetas() {
   useEffect(() => {
     let vivo = true;
     Promise.all(
-      [...marcados.values()].map(async (a) => [a.id, await QRCode.toDataURL(`${window.location.origin}/p/${codigoAtivo(a.codigo)}`, { margin: 1, width: 240, errorCorrectionLevel: 'M' })] as const),
+      [...marcados.values()].map(async (a) => [a.id, await QRCode.toDataURL(`${window.location.origin}/p/${prefixo}${codigoAtivo(a.codigo)}`, { margin: 1, width: 240, errorCorrectionLevel: 'M' })] as const),
     ).then((pares) => vivo && setQrs(Object.fromEntries(pares)));
     return () => {
       vivo = false;

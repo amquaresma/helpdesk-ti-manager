@@ -6,10 +6,13 @@ export interface UsuarioAutenticado {
   email: string;
   perfil: Perfil;
   clienteId: string | null;
+  ambienteId: string;
 }
 
 export interface PayloadToken {
   sub: string;
+  /** ambiente do usuário */
+  amb: string;
 }
 
 export const NOMES_PERFIL: Record<Perfil, string> = {

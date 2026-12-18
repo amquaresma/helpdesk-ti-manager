@@ -51,7 +51,7 @@ export class SlaService {
         .insert(slaCriticidade)
         .values(i)
         .onConflictDoUpdate({
-          target: slaCriticidade.criticidade,
+          target: [slaCriticidade.ambienteId, slaCriticidade.criticidade],
           set: { respostaMin: i.respostaMin, solucaoMin: i.solucaoMin },
         });
     }

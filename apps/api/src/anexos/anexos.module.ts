@@ -14,12 +14,12 @@ import {
 import { eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname } from 'node:path';
 import { UsuarioAtual } from '../common/decorators';
 import { ehEquipeTi, UsuarioAutenticado } from '../common/tipos';
-import { Db, InjectDb } from '../db/db.module';
+import { seDesfizer } from '../db/contexto';
+import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
+import { Armazenamento } from './armazenamento';
 import { anexos, artigos, chamados, interacoes } from '../db/schema';
 
 export const LIMITE_ARQUIVO = 10 * 1024 * 1024; // 10 MB
@@ -43,7 +43,6 @@ const PERMITIDOS: Record<string, string> = {
   '.zip': 'application/zip',
 };
 
-const pastaUploads = () => resolve(process.env.UPLOADS_DIR ?? join(process.cwd(), 'uploads'));
 
 interface Destino {
   chamadoId?: string;
@@ -53,7 +52,11 @@ interface Destino {
 
 @Injectable()
 export class AnexosService {
-  constructor(@InjectDb() private readonly db: Db) {}
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly ctx: AmbienteContexto,
+    private readonly armazenamento: Armazenamento,
+  ) {}
 
   /** Valida e grava os arquivos em disco; registra cada um no banco. */
   async salvar(arquivos: Express.Multer.File[] | undefined, destino: Destino, usuarioId: string) {
@@ -66,17 +69,17 @@ export class AnexosService {
       }
     }
 
+    // ambiente/ano/mês/arquivo — cada ambiente numa "pasta" própria do storage
     const agora = new Date();
-    const subpasta = join(String(agora.getFullYear()), String(agora.getMonth() + 1).padStart(2, '0'));
-    await mkdir(join(pastaUploads(), subpasta), { recursive: true });
+    const subpasta = `${this.ctx.atual()}/${agora.getFullYear()}/${String(agora.getMonth() + 1).padStart(2, '0')}`;
 
     const gravados: string[] = [];
     try {
       const linhas = [];
       for (const a of arquivos) {
         const ext = extname(a.originalname).toLowerCase();
-        const caminho = join(subpasta, `${randomUUID()}${ext}`);
-        await writeFile(join(pastaUploads(), caminho), a.buffer);
+        const caminho = `${subpasta}/${randomUUID()}${ext}`;
+        await this.armazenamento.gravar(caminho, a.buffer, PERMITIDOS[ext]);
         gravados.push(caminho);
         linhas.push({
           ...destino,
@@ -88,6 +91,8 @@ export class AnexosService {
           enviadoPorId: usuarioId,
         });
       }
+      // Se algo depois daqui der erro e a requisição for desfeita, os arquivos saem junto
+      seDesfizer(() => gravados.forEach((c) => void this.armazenamento.apagar(c)));
       return await this.db.insert(anexos).values(linhas).returning({
         id: anexos.id,
         nomeOriginal: anexos.nomeOriginal,
@@ -97,8 +102,8 @@ export class AnexosService {
         criadoEm: anexos.criadoEm,
       });
     } catch (erro) {
-      // não deixa arquivo órfão no disco se o banco falhar
-      await Promise.all(gravados.map((c) => unlink(join(pastaUploads(), c)).catch(() => {})));
+      // não deixa arquivo órfão no storage se o banco falhar
+      await Promise.all(gravados.map((c) => this.armazenamento.apagar(c)));
       throw erro;
     }
   }
@@ -109,8 +114,8 @@ export class AnexosService {
     if (!anexo) throw new NotFoundException('Arquivo não encontrado');
     await this.validarAcesso(anexo, usuario);
 
-    const caminho = resolve(pastaUploads(), anexo.caminho);
-    if (!caminho.startsWith(pastaUploads() + sep)) throw new ForbiddenException();
+    const conteudo = await this.armazenamento.ler(anexo.caminho);
+    if (!conteudo) throw new NotFoundException('O arquivo não está mais no armazenamento');
 
     const inline = anexo.mimeType.startsWith('image/') || anexo.mimeType === 'application/pdf';
     res.setHeader('Content-Type', anexo.mimeType);
@@ -120,9 +125,7 @@ export class AnexosService {
       `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(anexo.nomeOriginal)}`,
     );
     res.setHeader('Cache-Control', 'private, max-age=3600');
-    createReadStream(caminho)
-      .on('error', () => res.status(404).end())
-      .pipe(res);
+    conteudo.on('error', () => res.destroy()).pipe(res);
   }
 
   private async validarAcesso(anexo: typeof anexos.$inferSelect, usuario: UsuarioAutenticado) {
@@ -172,7 +175,7 @@ export class AnexosController {
 @Global()
 @Module({
   controllers: [AnexosController],
-  providers: [AnexosService],
+  providers: [AnexosService, Armazenamento],
   exports: [AnexosService],
 })
 export class AnexosModule {}

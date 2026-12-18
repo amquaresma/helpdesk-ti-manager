@@ -1,15 +1,16 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { api, eventoSessaoExpirada, lerToken, salvarToken } from './api';
+import { api, eventoSessaoExpirada, lerAmbienteSalvo, lerToken, salvarAmbiente, salvarToken } from './api';
 import { StatusSetup, Usuario } from './tipos';
 
 interface Sessao {
   config: StatusSetup | null;
   usuario: Usuario | null;
   carregando: boolean;
-  entrar: (token: string, usuario: Usuario) => void;
+  entrar: (token: string, usuario: Usuario, slug?: string) => void;
   sair: () => void;
   recarregarUsuario: () => Promise<void>;
-  recarregarConfig: () => Promise<void>;
+  /** Sem login, carrega o ambiente do endereço informado (ou o último usado) */
+  recarregarConfig: (slug?: string | null) => Promise<void>;
 }
 
 const ContextoSessao = createContext<Sessao | null>(null);
@@ -19,8 +20,21 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [carregando, setCarregando] = useState(true);
 
-  const recarregarConfig = useCallback(async () => {
-    const c = await api<StatusSetup>('/setup/status');
+  const recarregarConfig = useCallback(async (slug?: string | null) => {
+    const publico = () => {
+      const s = slug ?? lerAmbienteSalvo();
+      return api<StatusSetup>(`/setup/status${s ? `?ambiente=${encodeURIComponent(s)}` : ''}`);
+    };
+    let c: StatusSetup;
+    if (lerToken()) {
+      try {
+        c = await api<StatusSetup>('/ambientes/atual');
+      } catch {
+        c = await publico();
+      }
+    } else {
+      c = await publico();
+    }
     setConfig(c);
     if (c.corPrimaria) document.documentElement.style.setProperty('--cor-primaria', c.corPrimaria);
     document.title = c.nomeOrganizacao ? `${c.nomeOrganizacao} · Helpdesk TI` : 'Helpdesk TI';
@@ -42,9 +56,11 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
     return () => eventoSessaoExpirada.removeEventListener('expirou', aoExpirar);
   }, [recarregarConfig, recarregarUsuario]);
 
-  const entrar = (token: string, u: Usuario) => {
+  const entrar = (token: string, u: Usuario, slug?: string) => {
     salvarToken(token);
+    if (slug) salvarAmbiente(slug);
     setUsuario(u);
+    void recarregarConfig();
   };
   const sair = () => {
     salvarToken(null);

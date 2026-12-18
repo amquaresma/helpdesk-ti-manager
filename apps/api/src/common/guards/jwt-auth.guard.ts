@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { eq } from 'drizzle-orm';
-import { Db, InjectDb } from '../../db/db.module';
+import { AmbienteContexto, Db, InjectDb } from '../../db/db.module';
 import { usuarios } from '../../db/schema';
 import { CHAVE_PUBLICO } from '../decorators';
 import { PayloadToken, UsuarioAutenticado } from '../tipos';
@@ -13,6 +13,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly jwt: JwtService,
     @InjectDb() private readonly db: Db,
+    private readonly ctx: AmbienteContexto,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -32,9 +33,12 @@ export class JwtAuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Sessão expirada ou inválida');
     }
+    // Token antigo (antes dos ambientes) não diz de onde é: precisa entrar de novo
+    if (!payload.amb) throw new UnauthorizedException('Sessão expirada ou inválida');
 
     // Consulta o banco a cada requisição: usuário desativado perde o acesso na hora.
-    const [usuario] = await this.db
+    // Dentro do ambiente do token: um token de outro ambiente simplesmente não acha ninguém.
+    const [usuario] = await this.ctx.executar(payload.amb, () => this.db
       .select({
         id: usuarios.id,
         nome: usuarios.nome,
@@ -44,11 +48,12 @@ export class JwtAuthGuard implements CanActivate {
         ativo: usuarios.ativo,
       })
       .from(usuarios)
-      .where(eq(usuarios.id, payload.sub));
+      .where(eq(usuarios.id, payload.sub)),
+    );
     if (!usuario || !usuario.ativo) throw new UnauthorizedException('Usuário inativo');
 
-    const { ativo: _ativo, ...autenticado } = usuario;
-    req.usuario = autenticado satisfies UsuarioAutenticado;
+    const { ativo: _ativo, ...resto } = usuario;
+    req.usuario = { ...resto, ambienteId: payload.amb } satisfies UsuarioAutenticado;
     return true;
   }
 }

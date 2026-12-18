@@ -1,38 +1,42 @@
 /**
  * Dados de demonstração para desenvolvimento (modo INTERNO).
  * Rode com: npm run db:seed   (depois de subir a API uma vez ou rodar db:migrate)
- * Não roda se o setup já tiver sido feito.
+ * Cria o ambiente "demo". Modo único: não roda se já existir um ambiente.
  * Todos os usuários usam a senha: senha1234
  */
 import 'dotenv/config';
 import * as bcrypt from 'bcryptjs';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import { CATEGORIAS_PADRAO, SLA_PADRAO } from './dados-padrao';
 import * as schema from './schema';
 
-const { artigos, artigoVersoes, ativoHistorico, ativos, categorias, chamados, clientes, configuracao, estoqueMovimentacoes, interacoes, itensEstoque, licencaAtivos, licencas, salas, setores, unidades, usuarios } = schema;
+const { artigos, artigoVersoes, ativoHistorico, ativos, categorias, chamados, clientes, ambientes, slaCriticidade, estoqueMovimentacoes, interacoes, itensEstoque, licencaAtivos, licencas, salas, setores, unidades, usuarios } = schema;
 
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const db = drizzle(pool, { schema });
 
   try {
-    const config = await db.query.configuracao.findFirst({ where: eq(configuracao.id, 1) });
-    if (config?.setupConcluido) {
-      console.log('Setup já concluído — seed ignorado.');
+    const multi = process.env.MODO_AMBIENTES === 'multi';
+    const existente = await db.query.ambientes.findFirst({ where: multi ? eq(ambientes.slug, 'demo') : undefined });
+    if (existente) {
+      console.log(multi ? 'O ambiente "demo" já existe — seed ignorado.' : 'Já existe um ambiente — seed ignorado.');
       return;
     }
 
     const senhaHash = await bcrypt.hash('senha1234', 10);
 
     await db.transaction(async (tx) => {
-      await tx.insert(configuracao).values({
-        id: 1,
-        nomeOrganizacao: 'Empresa Demo',
-        modo: 'INTERNO',
-        setupConcluido: true,
-      });
+      const [amb] = await tx
+        .insert(ambientes)
+        .values({ slug: 'demo', nome: 'Empresa Demo', modo: 'INTERNO' })
+        .returning({ id: ambientes.id });
+      // Tudo o que vem depois é gravado dentro do ambiente "demo"
+      await tx.execute(sql`select set_config('app.ambiente_id', ${amb.id}, true)`);
+      await tx.insert(slaCriticidade).values(SLA_PADRAO);
+      await tx.insert(categorias).values(CATEGORIAS_PADRAO);
       const [cliente] = await tx
         .insert(clientes)
         .values({ nome: 'Empresa Demo', principal: true })

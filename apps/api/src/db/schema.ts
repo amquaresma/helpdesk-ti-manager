@@ -22,8 +22,9 @@ import {
   jsonb,
   numeric,
   pgEnum,
+  pgPolicy,
   pgTable,
-  serial,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -69,19 +70,50 @@ const datas = {
 
 // ---------- Tabelas ----------
 
-/** Linha única (id = 1) com a configuração da instalação. */
-export const configuracao = pgTable('configuracao', {
-  id: integer('id').primaryKey().default(1),
-  nomeOrganizacao: text('nome_organizacao').notNull(),
+/**
+ * Ambiente = uma organização usando o sistema (o "inquilino").
+ * Modo único: existe um só. Modo multi (nuvem): qualquer um cria o seu em "Criar meu ambiente".
+ * Esta tabela NÃO tem RLS: é por ela que o login descobre o ambiente.
+ */
+export const ambientes = pgTable('ambientes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: text('slug').notNull().unique(), // endereço: /entrar/pgm
+  nome: text('nome').notNull(),
   modo: modoOperacao('modo').notNull(),
   corPrimaria: text('cor_primaria').notNull().default('#2563eb'),
   logoUrl: text('logo_url'),
-  setupConcluido: boolean('setup_concluido').notNull().default(false),
+  ativo: boolean('ativo').notNull().default(true),
   ...datas,
 });
 
+/**
+ * Coluna de dono presente em TODAS as tabelas de dados.
+ * O valor vem sozinho do contexto da requisição (set_config('app.ambiente_id')),
+ * e as políticas de RLS do Postgres só deixam ler/gravar linhas do ambiente atual.
+ */
+const doAmbiente = () => ({
+  ambienteId: uuid('ambiente_id')
+    .notNull()
+    .default(sql`nullif(current_setting('app.ambiente_id', true), '')::uuid`)
+    .references(() => ambientes.id, { onDelete: 'cascade' }),
+});
+
+/** Numeração própria por ambiente (chamado #1, AT-00001), preenchida por gatilho no banco. */
+export const contadores = pgTable(
+  'contadores',
+  {
+    ambienteId: uuid('ambiente_id')
+      .notNull()
+      .references(() => ambientes.id, { onDelete: 'cascade' }),
+    nome: text('nome').notNull(),
+    valor: integer('valor').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.ambienteId, t.nome] })],
+);
+
 export const clientes = pgTable('clientes', {
   id: uuid('id').primaryKey().defaultRandom(),
+  ...doAmbiente(),
   nome: text('nome').notNull(),
   documento: text('documento'), // CNPJ, opcional
   ativo: boolean('ativo').notNull().default(true),
@@ -93,6 +125,7 @@ export const unidades = pgTable(
   'unidades',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     clienteId: uuid('cliente_id')
       .notNull()
       .references(() => clientes.id, { onDelete: 'cascade' }),
@@ -108,6 +141,7 @@ export const setores = pgTable(
   'setores',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     unidadeId: uuid('unidade_id')
       .notNull()
       .references(() => unidades.id, { onDelete: 'cascade' }),
@@ -122,6 +156,7 @@ export const salas = pgTable(
   'salas',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     setorId: uuid('setor_id')
       .notNull()
       .references(() => setores.id, { onDelete: 'cascade' }),
@@ -137,11 +172,12 @@ export const usuarios = pgTable(
   'usuarios',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     nome: text('nome').notNull(),
-    email: text('email').notNull().unique(),
+    email: text('email').notNull(),
     senhaHash: text('senha_hash'), // null quando o login é via LDAP
     origemAuth: origemAuth('origem_auth').notNull().default('LOCAL'),
-    usuarioRede: text('usuario_rede').unique(), // login do AD (sAMAccountName), em minúsculas
+    usuarioRede: text('usuario_rede'), // login do AD (sAMAccountName), em minúsculas
     receberEmail: boolean('receber_email').notNull().default(true),
     perfil: perfil('perfil').notNull(),
     cargo: text('cargo'),
@@ -160,13 +196,19 @@ export const usuarios = pgTable(
     ultimoLogin: timestamp('ultimo_login', { withTimezone: true }),
     ...datas,
   },
-  (t) => [index('usuarios_cliente_idx').on(t.clienteId), index('usuarios_perfil_idx').on(t.perfil)],
+  (t) => [
+    index('usuarios_cliente_idx').on(t.clienteId),
+    index('usuarios_perfil_idx').on(t.perfil),
+    uniqueIndex('usuarios_email_amb_uq').on(t.ambienteId, t.email),
+    uniqueIndex('usuarios_usuario_rede_amb_uq').on(t.ambienteId, t.usuarioRede),
+  ],
 );
 
 export const auditoria = pgTable(
   'auditoria',
   {
     id: bigserial('id', { mode: 'number' }).primaryKey(),
+    ...doAmbiente(),
     usuarioId: uuid('usuario_id').references(() => usuarios.id, { onDelete: 'set null' }),
     acao: text('acao').notNull(), // ex.: CRIAR, ATUALIZAR, DESATIVAR, LOGIN
     entidade: text('entidade').notNull(), // ex.: Usuario, Unidade
@@ -177,6 +219,7 @@ export const auditoria = pgTable(
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    index('auditoria_ambiente_idx').on(t.ambienteId),
     index('auditoria_entidade_idx').on(t.entidade, t.entidadeId),
     index('auditoria_criado_idx').on(t.criadoEm),
   ],
@@ -214,27 +257,38 @@ export type Criticidade = (typeof criticidade.enumValues)[number];
 export type StatusChamado = (typeof statusChamado.enumValues)[number];
 
 /** Categorias compartilhadas por chamados e artigos (ex.: Impressoras, Rede, Sistemas). */
-export const categorias = pgTable('categorias', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  nome: text('nome').notNull().unique(),
-  descricao: text('descricao'),
-  ativo: boolean('ativo').notNull().default(true),
-  ...datas,
-});
+export const categorias = pgTable(
+  'categorias',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    nome: text('nome').notNull(),
+    descricao: text('descricao'),
+    ativo: boolean('ativo').notNull().default(true),
+    ...datas,
+  },
+  (t) => [uniqueIndex('categorias_nome_amb_uq').on(t.ambienteId, t.nome)],
+);
 
 /** Prazos de SLA por criticidade, em minutos. Se faltar uma linha, vale o padrão do código. */
-export const slaCriticidade = pgTable('sla_criticidade', {
-  criticidade: criticidade('criticidade').primaryKey(),
-  respostaMin: integer('resposta_min').notNull(),
-  solucaoMin: integer('solucao_min').notNull(),
-  ...datas,
-});
+export const slaCriticidade = pgTable(
+  'sla_criticidade',
+  {
+    ...doAmbiente(),
+    criticidade: criticidade('criticidade').notNull(),
+    respostaMin: integer('resposta_min').notNull(),
+    solucaoMin: integer('solucao_min').notNull(),
+    ...datas,
+  },
+  (t) => [primaryKey({ columns: [t.ambienteId, t.criticidade] })],
+);
 
 export const chamados = pgTable(
   'chamados',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    numero: serial('numero').notNull().unique(), // número amigável: #123
+    ...doAmbiente(),
+    numero: integer('numero').notNull().default(0), // #123 por ambiente (gatilho preenche)
     titulo: text('titulo').notNull(),
     descricao: text('descricao').notNull(),
     criticidade: criticidade('criticidade').notNull().default('MEDIA'),
@@ -270,6 +324,8 @@ export const chamados = pgTable(
     ...datas,
   },
   (t) => [
+    index('chamados_ambiente_idx').on(t.ambienteId),
+    uniqueIndex('chamados_numero_amb_uq').on(t.ambienteId, t.numero),
     index('chamados_status_idx').on(t.status),
     index('chamados_cliente_idx').on(t.clienteId),
     index('chamados_solicitante_idx').on(t.solicitanteId),
@@ -282,6 +338,7 @@ export const interacoes = pgTable(
   'chamado_interacoes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     chamadoId: uuid('chamado_id')
       .notNull()
       .references(() => chamados.id, { onDelete: 'cascade' }),
@@ -291,13 +348,15 @@ export const interacoes = pgTable(
     dados: jsonb('dados'),
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('interacoes_chamado_idx').on(t.chamadoId, t.criadoEm)],
+  (t) => [
+    index('chamado_interacoes_ambiente_idx').on(t.ambienteId),index('interacoes_chamado_idx').on(t.chamadoId, t.criadoEm)],
 );
 
 export const artigos = pgTable(
   'artigos',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     titulo: text('titulo').notNull(),
     resumo: text('resumo'),
     conteudo: text('conteudo').notNull(), // Markdown
@@ -312,6 +371,7 @@ export const artigos = pgTable(
     ...datas,
   },
   (t) => [
+    index('artigos_ambiente_idx').on(t.ambienteId),
     index('artigos_categoria_idx').on(t.categoriaId),
     // Busca em português (com radicais: "impressora" acha "impressoras")
     index('artigos_busca_idx').using(
@@ -326,6 +386,7 @@ export const artigoVersoes = pgTable(
   'artigo_versoes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     artigoId: uuid('artigo_id')
       .notNull()
       .references(() => artigos.id, { onDelete: 'cascade' }),
@@ -342,6 +403,7 @@ export const artigoVersoes = pgTable(
 export const chamadoArtigos = pgTable(
   'chamado_artigos',
   {
+    ...doAmbiente(),
     chamadoId: uuid('chamado_id')
       .notNull()
       .references(() => chamados.id, { onDelete: 'cascade' }),
@@ -359,6 +421,7 @@ export const anexos = pgTable(
   'anexos',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     chamadoId: uuid('chamado_id').references(() => chamados.id, { onDelete: 'cascade' }),
     interacaoId: uuid('interacao_id').references(() => interacoes.id, { onDelete: 'set null' }),
     artigoId: uuid('artigo_id').references(() => artigos.id, { onDelete: 'cascade' }),
@@ -369,13 +432,15 @@ export const anexos = pgTable(
     enviadoPorId: uuid('enviado_por_id').references(() => usuarios.id, { onDelete: 'set null' }),
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('anexos_chamado_idx').on(t.chamadoId), index('anexos_artigo_idx').on(t.artigoId)],
+  (t) => [
+    index('anexos_ambiente_idx').on(t.ambienteId),index('anexos_chamado_idx').on(t.chamadoId), index('anexos_artigo_idx').on(t.artigoId)],
 );
 
 export const notificacoes = pgTable(
   'notificacoes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     usuarioId: uuid('usuario_id')
       .notNull()
       .references(() => usuarios.id, { onDelete: 'cascade' }),
@@ -385,7 +450,8 @@ export const notificacoes = pgTable(
     lida: boolean('lida').notNull().default(false),
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('notificacoes_usuario_idx').on(t.usuarioId, t.lida, t.criadoEm)],
+  (t) => [
+    index('notificacoes_ambiente_idx').on(t.ambienteId),index('notificacoes_usuario_idx').on(t.usuarioId, t.lida, t.criadoEm)],
 );
 
 // =====================================================================
@@ -396,14 +462,19 @@ export const notificacoes = pgTable(
  * Parâmetros da instalação em JSON, um por chave ('ldap', 'email', 'chamados').
  * Senhas dentro do JSON ficam criptografadas (ver common/cripto.ts).
  */
-export const parametros = pgTable('parametros', {
-  chave: text('chave').primaryKey(),
-  valor: jsonb('valor').notNull(),
-  atualizadoEm: timestamp('atualizado_em', { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const parametros = pgTable(
+  'parametros',
+  {
+    ...doAmbiente(),
+    chave: text('chave').notNull(),
+    valor: jsonb('valor').notNull(),
+    atualizadoEm: timestamp('atualizado_em', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [primaryKey({ columns: [t.ambienteId, t.chave] })],
+);
 
 // =====================================================================
 // FASE 3 — Patrimônio, termos, licenças e estoque
@@ -436,8 +507,9 @@ export const ativos = pgTable(
   'ativos',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    codigo: serial('codigo').notNull().unique(), // código interno: AT-00012 (vai na etiqueta QR)
-    patrimonio: text('patrimonio').unique(), //   número de patrimônio da organização (opcional)
+    ...doAmbiente(),
+    codigo: integer('codigo').notNull().default(0), // AT-00012 por ambiente (gatilho preenche)
+    patrimonio: text('patrimonio'), //   número de patrimônio da organização (opcional)
     tipo: text('tipo').notNull(), //              Notebook, Monitor, Impressora…
     marca: text('marca'),
     modelo: text('modelo'),
@@ -462,6 +534,9 @@ export const ativos = pgTable(
     ...datas,
   },
   (t) => [
+    index('ativos_ambiente_idx').on(t.ambienteId),
+    uniqueIndex('ativos_codigo_amb_uq').on(t.ambienteId, t.codigo),
+    uniqueIndex('ativos_patrimonio_amb_uq').on(t.ambienteId, t.patrimonio),
     index('ativos_cliente_idx').on(t.clienteId),
     index('ativos_responsavel_idx').on(t.responsavelId),
     index('ativos_status_idx').on(t.status),
@@ -475,6 +550,7 @@ export const ativoHistorico = pgTable(
   'ativo_historico',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     ativoId: uuid('ativo_id')
       .notNull()
       .references(() => ativos.id, { onDelete: 'cascade' }),
@@ -485,7 +561,8 @@ export const ativoHistorico = pgTable(
     chamadoId: uuid('chamado_id').references(() => chamados.id, { onDelete: 'set null' }),
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('ativo_historico_idx').on(t.ativoId, t.criadoEm)],
+  (t) => [
+    index('ativo_historico_ambiente_idx').on(t.ambienteId),index('ativo_historico_idx').on(t.ativoId, t.criadoEm)],
 );
 
 /** Termo de responsabilidade: o texto fica congelado no momento em que é gerado. */
@@ -493,6 +570,7 @@ export const termos = pgTable(
   'termos',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     ativoId: uuid('ativo_id')
       .notNull()
       .references(() => ativos.id, { onDelete: 'cascade' }),
@@ -506,11 +584,13 @@ export const termos = pgTable(
     canceladoEm: timestamp('cancelado_em', { withTimezone: true }),
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('termos_usuario_idx').on(t.usuarioId), index('termos_ativo_idx').on(t.ativoId)],
+  (t) => [
+    index('termos_ambiente_idx').on(t.ambienteId),index('termos_usuario_idx').on(t.usuarioId), index('termos_ativo_idx').on(t.ativoId)],
 );
 
 export const licencas = pgTable('licencas', {
   id: uuid('id').primaryKey().defaultRandom(),
+  ...doAmbiente(),
   nome: text('nome').notNull(), // Microsoft 365 E3, AutoCAD 2026…
   fabricante: text('fabricante'),
   tipo: text('tipo').notNull().default('ASSINATURA'), // ASSINATURA | PERPETUA
@@ -527,6 +607,7 @@ export const licencas = pgTable('licencas', {
 export const licencaAtivos = pgTable(
   'licenca_ativos',
   {
+    ...doAmbiente(),
     licencaId: uuid('licenca_id')
       .notNull()
       .references(() => licencas.id, { onDelete: 'cascade' }),
@@ -542,7 +623,8 @@ export const itensEstoque = pgTable(
   'itens_estoque',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    nome: text('nome').notNull().unique(), // SSD 480GB SATA, Toner HP 58A…
+    ...doAmbiente(),
+    nome: text('nome').notNull(), // SSD 480GB SATA, Toner HP 58A…
     categoria: text('categoria'),
     unidade: text('unidade').notNull().default('un'),
     quantidade: integer('quantidade').notNull().default(0),
@@ -551,13 +633,17 @@ export const itensEstoque = pgTable(
     ativo: boolean('ativo').notNull().default(true),
     ...datas,
   },
-  (t) => [check('itens_estoque_qtd_ck', sql`${t.quantidade} >= 0`)],
+  (t) => [
+    check('itens_estoque_qtd_ck', sql`${t.quantidade} >= 0`),
+    uniqueIndex('itens_estoque_nome_amb_uq').on(t.ambienteId, t.nome),
+  ],
 );
 
 export const estoqueMovimentacoes = pgTable(
   'estoque_movimentacoes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
     itemId: uuid('item_id')
       .notNull()
       .references(() => itensEstoque.id, { onDelete: 'cascade' }),
@@ -575,10 +661,62 @@ export const estoqueMovimentacoes = pgTable(
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    index('estoque_movimentacoes_ambiente_idx').on(t.ambienteId),
     index('estoque_mov_item_idx').on(t.itemId, t.criadoEm),
     index('estoque_mov_chamado_idx').on(t.chamadoId),
   ],
 );
+
+
+// ---------- Isolamento entre ambientes (Row Level Security) ----------
+// A migration 0005 cria estas políticas e liga FORCE ROW LEVEL SECURITY.
+// Tabela nova com ambiente_id precisa entrar aqui e ter RLS ligado na migration dela.
+
+const ambienteAtual = sql`nullif(current_setting('app.ambiente_id', true), '')::uuid`;
+type TabelaDoAmbiente = Parameters<ReturnType<typeof pgPolicy>['link']>[0] & { enableRLS: () => unknown };
+const isolamento = (t: TabelaDoAmbiente) => {
+  t.enableRLS(); // marca a tabela (o drizzle-kit não tenta desligar o RLS num "push")
+  return pgPolicy('isolamento_ambiente', {
+    as: 'permissive',
+    for: 'all',
+    to: 'public',
+    using: sql`${sql.identifier('ambiente_id')} = ${ambienteAtual}`,
+    withCheck: sql`${sql.identifier('ambiente_id')} = ${ambienteAtual}`,
+  }).link(t);
+};
+
+// "ambientes": leitura e cadastro livres (o login acha pelo endereço); alterar/excluir só o próprio
+const idAtual = sql`${sql.identifier('id')} = ${ambienteAtual}`;
+ambientes.enableRLS();
+export const rls_ambientes_ler = pgPolicy('ambientes_ler', { for: 'select', to: 'public', using: sql`true` }).link(ambientes);
+export const rls_ambientes_criar = pgPolicy('ambientes_criar', { for: 'insert', to: 'public', withCheck: sql`true` }).link(ambientes);
+export const rls_ambientes_alterar = pgPolicy('ambientes_alterar', { for: 'update', to: 'public', using: idAtual, withCheck: idAtual }).link(ambientes);
+export const rls_ambientes_excluir = pgPolicy('ambientes_excluir', { for: 'delete', to: 'public', using: idAtual }).link(ambientes);
+
+export const rls_clientes = isolamento(clientes);
+export const rls_unidades = isolamento(unidades);
+export const rls_setores = isolamento(setores);
+export const rls_salas = isolamento(salas);
+export const rls_usuarios = isolamento(usuarios);
+export const rls_auditoria = isolamento(auditoria);
+export const rls_categorias = isolamento(categorias);
+export const rls_slaCriticidade = isolamento(slaCriticidade);
+export const rls_chamados = isolamento(chamados);
+export const rls_interacoes = isolamento(interacoes);
+export const rls_artigos = isolamento(artigos);
+export const rls_artigoVersoes = isolamento(artigoVersoes);
+export const rls_chamadoArtigos = isolamento(chamadoArtigos);
+export const rls_anexos = isolamento(anexos);
+export const rls_notificacoes = isolamento(notificacoes);
+export const rls_parametros = isolamento(parametros);
+export const rls_ativos = isolamento(ativos);
+export const rls_ativoHistorico = isolamento(ativoHistorico);
+export const rls_termos = isolamento(termos);
+export const rls_licencas = isolamento(licencas);
+export const rls_licencaAtivos = isolamento(licencaAtivos);
+export const rls_itensEstoque = isolamento(itensEstoque);
+export const rls_estoqueMovimentacoes = isolamento(estoqueMovimentacoes);
+export const rls_contadores = isolamento(contadores);
 
 // ---------- Relações (usadas pelas consultas db.query.*) ----------
 

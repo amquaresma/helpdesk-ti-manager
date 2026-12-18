@@ -31,6 +31,14 @@ services:
       CHAVE_CRIPTOGRAFIA: ${CHAVE_CRIPTOGRAFIA:-}
       PORT: 3000
       UPLOADS_DIR: /app/uploads
+      MODO_AMBIENTES: ${MODO_AMBIENTES:-unico}
+      CADASTRO_ABERTO: ${CADASTRO_ABERTO:-true}
+      ARMAZENAMENTO: ${ARMAZENAMENTO:-disco}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGIAO: ${S3_REGIAO:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_CHAVE_ACESSO: ${S3_CHAVE_ACESSO:-}
+      S3_CHAVE_SECRETA: ${S3_CHAVE_SECRETA:-}
     volumes:
       - uploads:/app/uploads
     ports:

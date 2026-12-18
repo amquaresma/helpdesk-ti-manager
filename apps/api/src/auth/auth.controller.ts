@@ -21,6 +21,12 @@ class LoginDto {
   @IsString()
   @MinLength(1, { message: 'Informe a senha' })
   senha: string;
+
+  /** Endereço do ambiente (só no modo multi) */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  ambiente?: string;
 }
 
 @Controller('auth')
@@ -31,7 +37,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   login(@Body() dto: LoginDto, @Ip() ip: string) {
-    return this.auth.login((dto.login ?? dto.email)!, dto.senha, ip);
+    return this.auth.login((dto.login ?? dto.email)!, dto.senha, ip, dto.ambiente);
   }
 
   @Get('me')

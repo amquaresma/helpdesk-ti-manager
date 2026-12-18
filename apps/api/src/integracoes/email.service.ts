@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as nodemailer from 'nodemailer';
 import { decifrar } from '../common/cripto';
-import { Db, InjectDb } from '../db/db.module';
-import { configuracao, usuarios } from '../db/schema';
+import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
+import { ambientes, usuarios } from '../db/schema';
 import { ConfigEmail, ParametrosService } from './parametros.service';
 
 export interface Mensagem {
@@ -22,6 +22,7 @@ export class EmailService {
   constructor(
     @InjectDb() private readonly db: Db,
     private readonly parametros: ParametrosService,
+    private readonly ctx: AmbienteContexto,
   ) {}
 
   private transporte(cfg: ConfigEmail, senha?: string | null) {
@@ -53,7 +54,8 @@ export class EmailService {
       const enderecos = destinos.map((d) => d.email).filter((e) => !e.endsWith('@sem-email.local'));
       if (enderecos.length === 0) return;
 
-      const org = await this.db.query.configuracao.findFirst({ where: eq(configuracao.id, 1) });
+      const amb = await this.db.query.ambientes.findFirst({ where: eq(ambientes.id, this.ctx.atual()) });
+      const org = amb && { nomeOrganizacao: amb.nome, corPrimaria: amb.corPrimaria };
       const t = this.transporte(cfg);
       // Um e-mail por pessoa: ninguém vê o endereço dos outros
       await Promise.all(

@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import Layout from './componentes/Layout';
 import './index.css';
 import Armario from './paginas/Armario';
@@ -28,7 +28,15 @@ import Organizacao from './paginas/Organizacao';
 import Painel from './paginas/Painel';
 import Setup from './paginas/Setup';
 import Usuarios from './paginas/Usuarios';
+import EscolherAmbiente from './paginas/EscolherAmbiente';
 import { ProvedorSessao, useSessao } from './sessao';
+
+/** Acabou de entrar pelo /entrar/<ambiente>: volta para onde a pessoa ia (etiqueta QR, link de chamado…). */
+function DepoisDoLogin() {
+  const [busca] = useSearchParams();
+  const volta = busca.get('volta');
+  return <Navigate to={volta?.startsWith('/') && !volta.startsWith('//') ? volta : '/'} replace />;
+}
 
 function App() {
   const { config, usuario, carregando } = useSessao();
@@ -43,8 +51,18 @@ function App() {
       </div>
     );
   }
-  if (!config.setupConcluido) return <Setup />;
-  if (!usuario) return <Login />;
+  if (!usuario) {
+    // Instalação própria: uma organização só, login em qualquer endereço
+    if (config.modoInstalacao !== 'multi') return config.setupConcluido ? <Login /> : <Setup />;
+    // Nuvem: cada organização no seu ambiente
+    return (
+      <Routes>
+        <Route path="criar-ambiente" element={config.cadastroAberto ? <Setup /> : <Navigate to="/" replace />} />
+        <Route path="entrar/:slug" element={<Login />} />
+        <Route path="*" element={<EscolherAmbiente />} />
+      </Routes>
+    );
+  }
 
   return (
     <Routes>
@@ -64,6 +82,9 @@ function App() {
         <Route path="patrimonio/:id" element={<Ativo />} />
         <Route path="patrimonio/:id/editar" element={<AtivoForm key="editar" />} />
         <Route path="p/:codigo" element={<LerQr />} />
+        <Route path="p/:slug/:codigo" element={<LerQr />} />
+        <Route path="entrar/*" element={<DepoisDoLogin />} />
+        <Route path="criar-ambiente" element={<Navigate to="/" replace />} />
         <Route path="termos/:id" element={<TermoPagina />} />
         <Route path="licencas" element={<Licencas />} />
         <Route path="estoque" element={<Estoque />} />

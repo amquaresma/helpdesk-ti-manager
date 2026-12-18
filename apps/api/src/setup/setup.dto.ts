@@ -31,6 +31,12 @@ export class ConcluirSetupDto {
   @MaxLength(120)
   nomeOrganizacao: string;
 
+  /** Endereço do ambiente (modo multi): /entrar/<slug>. Sem ele, é gerado do nome. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  slug?: string;
+
   @IsIn(modoOperacao.enumValues, { message: 'Modo deve ser INTERNO ou MSP' })
   modo: (typeof modoOperacao.enumValues)[number];
 

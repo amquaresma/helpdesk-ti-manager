@@ -61,7 +61,7 @@ export class ChamadosController {
   @Perfis('ADMIN', 'GESTOR_TI')
   @Post('chamados/rotinas/fechar-resolvidos')
   async fecharResolvidos() {
-    return { fechados: await this.rotinas.executar() };
+    return { fechados: await this.rotinas.executarNoAmbiente() };
   }
 
   // ---------- Chamados ----------

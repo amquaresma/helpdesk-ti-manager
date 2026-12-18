@@ -90,7 +90,7 @@ export class ParametrosService {
     await this.db
       .insert(parametros)
       .values({ chave, valor })
-      .onConflictDoUpdate({ target: parametros.chave, set: { valor } });
+      .onConflictDoUpdate({ target: [parametros.ambienteId, parametros.chave], set: { valor } });
     return valor;
   }
 

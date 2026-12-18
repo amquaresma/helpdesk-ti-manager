@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AnexosModule } from './anexos/anexos.module';
 import { ArtigosModule } from './artigos/artigos.module';
@@ -9,6 +9,7 @@ import { AuthModule } from './auth/auth.module';
 import { CategoriasModule } from './categorias/categorias.module';
 import { ChamadosModule } from './chamados/chamados.module';
 import { ClientesModule } from './clientes/clientes.module';
+import { AmbienteInterceptor } from './common/ambiente.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { IntegracoesModule } from './integracoes/integracoes.module';
 import { NotificacoesModule } from './notificacoes/notificacoes.module';
@@ -51,6 +52,8 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Rotas com @Perfis(...) exigem um dos perfis listados
     { provide: APP_GUARD, useClass: PerfisGuard },
+    // Depois do login: a requisição inteira roda dentro do ambiente do usuário
+    { provide: APP_INTERCEPTOR, useClass: AmbienteInterceptor },
   ],
 })
 export class AppModule {}

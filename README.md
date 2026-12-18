@@ -1,11 +1,22 @@
 # Helpdesk TI Manager
 
-Plataforma **self-hosted** de gestão de TI: chamados, armário digital (base de conhecimento), patrimônio, licenças, estoque e (em breve) chat interno. Cada organização instala a própria cópia, e os dados ficam na infraestrutura dela.
+Plataforma de gestão de TI: chamados, armário digital (base de conhecimento), patrimônio, licenças, estoque e (em breve) chat interno.
 
-Funciona em dois modos, escolhidos na instalação:
+**Dois jeitos de rodar, com o mesmo código:**
+
+| | Instalação própria (`MODO_AMBIENTES=unico`, padrão) | Nuvem (`MODO_AMBIENTES=multi`) |
+|---|---|---|
+| Para quem | Uma organização instala no próprio servidor | Você hospeda uma vez e cada equipe de TI cria o seu ambiente |
+| Primeira tela | Assistente de instalação | "Entre no seu ambiente" / "Criar meu ambiente" |
+| Login | Em qualquer endereço | `/entrar/<ambiente>` (ex.: `/entrar/pgm-sp`) |
+| Dados | No banco da organização | Num banco só (ex.: Supabase), **separados por ambiente pelo próprio Postgres** |
+
+Cada ambiente escolhe, ao ser criado, como a TI trabalha:
 
 - **TI interna**: o setor de TI atende a própria organização (unidades → setores → salas).
 - **MSP**: a equipe atende várias empresas clientes, com dados separados por cliente.
+
+E como as pessoas entram: **e-mail e senha** (sempre) e, se quiser, **usuário de rede do AD/LDAP** (Configurações → Login de rede).
 
 ## Stack
 
@@ -16,7 +27,8 @@ Funciona em dois modos, escolhidos na instalação:
 | Banco | PostgreSQL 16 + Drizzle ORM |
 | Login | JWT local + Active Directory/LDAP (opcional) |
 | E-mail | SMTP (opcional) |
-| Deploy | Docker Compose |
+| Arquivos | Disco do servidor ou storage S3 (Supabase Storage, AWS S3, R2, MinIO) |
+| Deploy | Docker Compose, ou qualquer hospedagem Node + Supabase |
 
 ## Rodando em desenvolvimento (Codespaces ou local)
 
@@ -38,7 +50,9 @@ npm run dev:web    # Front em http://localhost:5173
 
 Abra o front e o **assistente de instalação** aparece: nome da organização, cor, modo (TI interna/MSP) e a conta do administrador.
 
-Para pular o assistente e já ter dados de exemplo: `npm run db:seed` (com o banco vazio, depois de `npm run db:migrate`). Vem com equipe, chamados e procedimentos de exemplo. Todos usam a senha `senha1234`:
+Para testar o **modo nuvem** localmente, coloque `MODO_AMBIENTES=multi` no `apps/api/.env` e reinicie a API: a primeira tela vira "Entre no seu ambiente", com o link **Criar meu ambiente**.
+
+Para pular o assistente e já ter dados de exemplo: `npm run db:seed` (com o banco vazio, depois de `npm run db:migrate`). Ele cria o ambiente `demo` (no modo multi, entre por `/entrar/demo`). Vem com equipe, chamados e procedimentos de exemplo. Todos usam a senha `senha1234`:
 
 | Login | Perfil |
 |---|---|
@@ -56,6 +70,43 @@ docker compose --profile prod up -d --build
 ```
 
 O sistema fica em `http://<servidor>:8080`.
+
+## Rodando na nuvem com Supabase (modo multi)
+
+O Supabase entra como **banco (Postgres) e storage dos anexos**. O login continua sendo o do próprio sistema (e-mail/senha e AD opcional); o Supabase Auth não é usado.
+
+1. **Crie o projeto** no Supabase, de preferência na região **São Paulo (sa-east-1)**.
+2. **Banco**: em *Connect*, copie a string do **Session pooler** (porta 5432, funciona em IPv4) e coloque em `DATABASE_URL`. A conexão direta (`db.<projeto>.supabase.co`) só funciona em IPv6, e o *Transaction pooler* (6543) é para funções serverless.
+3. **Anexos**: crie um bucket **privado** (ex.: `anexos`) em *Storage*. Em *Storage → S3 Configuration*, gere uma chave de acesso e copie o endpoint e a região.
+4. **Variáveis da API**:
+
+   ```bash
+   MODO_AMBIENTES=multi
+   DATABASE_URL=postgresql://postgres.<projeto>:<senha>@aws-0-sa-east-1.pooler.supabase.com:5432/postgres
+   JWT_SECRET=<valor longo e aleatório>
+   CHAVE_CRIPTOGRAFIA=<outro valor longo e aleatório>
+   ARMAZENAMENTO=s3
+   S3_ENDPOINT=https://<projeto>.storage.supabase.co/storage/v1/s3
+   S3_REGIAO=sa-east-1
+   S3_BUCKET=anexos
+   S3_CHAVE_ACESSO=<access key id>
+   S3_CHAVE_SECRETA=<secret access key>
+   ```
+
+5. **Suba a API** (ela cria as tabelas sozinha) e o front. Depois acesse `/criar-ambiente`.
+
+Detalhes importantes:
+
+- **Isolamento**: a migration cria o papel `helpdesk_app`, e a API trabalha com ele. Cada requisição roda numa transação marcada com o ambiente do usuário, e as políticas de **Row Level Security** do Postgres recusam qualquer linha de outro ambiente, mesmo que o código tenha um erro. Em modo multi, **a API se recusa a subir** se o RLS não estiver completo.
+- **API REST automática do Supabase**: o sistema não usa. A migration tira o acesso dos papéis `anon` e `authenticated` às tabelas; se quiser, desligue também o *Data API* nas configurações do projeto.
+- **Cadastro aberto**: por padrão qualquer pessoa cria um ambiente (máximo de 5 tentativas por hora por IP). Para só você criar, use `CADASTRO_ABERTO=false` depois de criar os ambientes.
+- **Login de rede (AD) na nuvem**: só funciona se o servidor da API conseguir alcançar o AD da organização (VPN ou LDAPS exposto). Para quem não tem isso, e-mail e senha.
+- **Plano gratuito** do Supabase: bom para testar; ele pausa projetos parados e tem limite de espaço. Para uso real, plano pago e backups ativados.
+- **LGPD**: ao hospedar dados de outras organizações, você passa a ser operador desses dados. Tenha termos de uso e política de privacidade antes de abrir o cadastro ao público.
+
+### Etiquetas QR no modo multi
+
+O código `AT-00001` existe em cada ambiente, então a etiqueta leva o ambiente junto: `/p/<ambiente>/AT-00001`. Quem lê sem estar logado cai no login daquele ambiente e volta para a etiqueta.
 
 ## Estrutura
 
@@ -87,6 +138,8 @@ apps/
 ```
 
 ### Mudando o banco
+
+Toda tabela de dados tem `ambiente_id` (preenchido sozinho pelo banco) e uma política `isolamento_ambiente`. **Tabela nova**: use `...doAmbiente()` nas colunas, registre `isolamento(tabela)` no fim do `schema.ts` e, na migration, ligue `ENABLE` e `FORCE ROW LEVEL SECURITY`. A API não sobe em modo multi se esquecer.
 
 1. Edite `apps/api/src/db/schema.ts`
 2. `npm run db:generate -w apps/api -- --name descricao_da_mudanca`
@@ -178,6 +231,7 @@ Itens com saldo, estoque mínimo e local. As entradas registram custo e nota fis
 - [x] **Fase 2 — Núcleo**: chamados (filas, SLA, criticidade, anexos, avaliação), armário digital, notificações no sistema
 - [x] **Fase 2.1**: login via AD/LDAP, notificações por e-mail, fechamento automático de resolvidos, Minha conta
 - [x] **Fase 3 — Recursos**: patrimônio com vida útil, termo de responsabilidade, licenças, estoque integrado aos chamados, garantias, importação de planilha, etiquetas QR (opcional)
+- [x] **Ambientes**: modo nuvem com vários ambientes isolados por RLS, cadastro público, Supabase (banco + storage S3)
 - [ ] **Fase 4 — Comunicação**: chat (canais, mensagens diretas, chat do chamado), comunicados com confirmação de leitura, incidente em massa
 - [ ] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
 

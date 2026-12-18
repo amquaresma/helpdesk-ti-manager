@@ -2,7 +2,7 @@ import { Controller, Get, Global, Injectable, Module, Param, ParseUUIDPipe, Patc
 import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { UsuarioAtual } from '../common/decorators';
 import { UsuarioAutenticado } from '../common/tipos';
-import { Db, InjectDb } from '../db/db.module';
+import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
 import { notificacoes } from '../db/schema';
 import { EmailService } from '../integracoes/email.service';
 
@@ -17,6 +17,7 @@ export class NotificacoesService {
   constructor(
     @InjectDb() private readonly db: Db,
     private readonly email: EmailService,
+    private readonly ctx: AmbienteContexto,
   ) {}
 
   /** Envia a mesma notificação para várias pessoas (ignora repetidos e quem causou o evento). */
@@ -28,8 +29,8 @@ export class NotificacoesService {
     } catch (erro) {
       console.error('Falha ao criar notificação', erro);
     }
-    // E-mail vai em segundo plano: a resposta da tela não espera o servidor de e-mail
-    void this.email.enviarNotificacao(destinos, n);
+    // E-mail vai em segundo plano, e só se a operação for gravada: a tela não espera o servidor de e-mail
+    this.ctx.emSegundoPlanoAposConfirmar(() => this.email.enviarNotificacao(destinos, n));
   }
 
   async listar(usuarioId: string) {

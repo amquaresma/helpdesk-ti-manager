@@ -9,12 +9,12 @@ import { and, asc, count, desc, eq, ilike, isNotNull, isNull, lt, lte, ne, or, S
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { ClientesService } from '../clientes/clientes.service';
 import { ehEquipeTi, UsuarioAutenticado } from '../common/tipos';
-import { Db, ehViolacaoUnica, InjectDb, Tx } from '../db/db.module';
+import { AmbienteContexto, Db, ehViolacaoUnica, InjectDb, Tx } from '../db/db.module';
 import {
   ativoHistorico,
   ativos,
   chamados,
-  configuracao,
+  ambientes,
   salas,
   setores,
   StatusAtivo,
@@ -65,6 +65,7 @@ const limpar = (v: string | null | undefined) => (v === undefined ? undefined : 
 export class PatrimonioService {
   constructor(
     @InjectDb() private readonly db: Db,
+    private readonly ctx: AmbienteContexto,
     private readonly clientes: ClientesService,
     private readonly org: OrganizacaoService,
     private readonly notificacoes: NotificacoesService,
@@ -341,7 +342,8 @@ export class PatrimonioService {
     });
     if (!ativo) throw new NotFoundException('Equipamento não encontrado');
     if (!ativo.responsavel) throw new BadRequestException('Defina o responsável antes de gerar o termo');
-    const org = await this.db.query.configuracao.findFirst({ where: eq(configuracao.id, 1) });
+    const amb = await this.db.query.ambientes.findFirst({ where: eq(ambientes.id, this.ctx.atual()) });
+    const org = amb && { nomeOrganizacao: amb.nome };
 
     const termo = await this.db.transaction(async (tx) => {
       // só um termo pendente por equipamento

@@ -1,4 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
+import { ambientes } from '../db/schema';
 import { ParametrosService } from '../integracoes/parametros.service';
 import { ChamadosService } from './chamados.service';
 
@@ -11,6 +14,8 @@ export class RotinasService implements OnApplicationBootstrap, OnApplicationShut
   private timers: NodeJS.Timeout[] = [];
 
   constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly ctx: AmbienteContexto,
     private readonly chamados: ChamadosService,
     private readonly parametros: ParametrosService,
   ) {}
@@ -25,15 +30,25 @@ export class RotinasService implements OnApplicationBootstrap, OnApplicationShut
     this.timers.forEach(clearTimeout);
   }
 
+  /** Roda em cada ambiente ativo, um de cada vez, cada um com as próprias regras. */
   async executar() {
-    try {
-      const { fecharResolvidosAposDias } = await this.parametros.obter('chamados');
-      const n = await this.chamados.fecharResolvidosAntigos(fecharResolvidosAposDias);
-      if (n) this.log.log(`${n} chamado(s) resolvido(s) fechado(s) automaticamente`);
-      return n;
-    } catch (e) {
-      this.log.error(`Falha na rotina de fechamento: ${(e as Error).message}`);
-      return 0;
+    let total = 0;
+    const lista = await this.db.select({ id: ambientes.id, slug: ambientes.slug }).from(ambientes).where(eq(ambientes.ativo, true));
+    for (const amb of lista) {
+      try {
+        const n = await this.ctx.executar(amb.id, () => this.executarNoAmbiente());
+        if (n) this.log.log(`[${amb.slug}] ${n} chamado(s) resolvido(s) fechado(s) automaticamente`);
+        total += n;
+      } catch (e) {
+        this.log.error(`[${amb.slug}] Falha na rotina de fechamento: ${(e as Error).message}`);
+      }
     }
+    return total;
+  }
+
+  /** Só o ambiente atual (usado pelo botão "rodar agora" de Configurações). */
+  async executarNoAmbiente() {
+    const { fecharResolvidosAposDias } = await this.parametros.obter('chamados');
+    return this.chamados.fecharResolvidosAntigos(fecharResolvidosAposDias);
   }
 }

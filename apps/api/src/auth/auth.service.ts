@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -8,11 +9,12 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { eq, or } from 'drizzle-orm';
+import { and, asc, eq, or } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { ehEquipeTi } from '../common/tipos';
-import { Db, InjectDb } from '../db/db.module';
-import { clientes, configuracao, usuarios } from '../db/schema';
+import { modoAmbientes } from '../db/contexto';
+import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
+import { ambientes, clientes, usuarios } from '../db/schema';
 import { ErroConexaoLdap, LdapService, normalizarLogin, UsuarioRede } from '../integracoes/ldap.service';
 import { ParametrosService } from '../integracoes/parametros.service';
 
@@ -48,6 +50,7 @@ export class AuthService {
 
   constructor(
     @InjectDb() private readonly db: Db,
+    private readonly ctx: AmbienteContexto,
     private readonly jwt: JwtService,
     private readonly auditoria: AuditoriaService,
     private readonly parametros: ParametrosService,
@@ -59,9 +62,31 @@ export class AuthService {
    * 1. Conta local (com senha no sistema) → confere aqui. O admin do setup sempre entra assim.
    * 2. Senão, se o login de rede estiver ativo → confere no AD e cria/atualiza a conta.
    */
-  async login(identificador: string, senha: string, ip?: string) {
+  async login(identificador: string, senha: string, ip?: string, slug?: string) {
+    const amb = await this.resolverAmbiente(slug);
+    // O resto acontece DENTRO do ambiente: só enxerga as contas dele
+    return this.ctx.executar(amb.id, () => this.loginNoAmbiente(amb.id, identificador, senha, ip));
+  }
+
+  /** Modo único: o ambiente da instalação. Modo multi: o do endereço informado. */
+  private async resolverAmbiente(slug?: string) {
+    if (modoAmbientes() === 'unico') {
+      const amb = await this.db.query.ambientes.findFirst({ orderBy: asc(ambientes.criadoEm) });
+      if (!amb) throw new ConflictException('O sistema ainda não foi configurado');
+      return amb;
+    }
+    const amb = slug
+      ? await this.db.query.ambientes.findFirst({ where: and(eq(ambientes.slug, slug.toLowerCase()), eq(ambientes.ativo, true)) })
+      : undefined;
+    if (!amb) throw new NotFoundException(slug ? 'Ambiente não encontrado. Confira o endereço.' : 'Informe o ambiente');
+    return amb;
+  }
+
+  private async loginNoAmbiente(ambienteId: string, identificador: string, senha: string, ip?: string) {
+    // Bloqueio por tentativas vale por ambiente: "joao" de uma empresa não trava o de outra
     const login = normalizarLogin(identificador);
-    this.verificarBloqueio(login);
+    const chave = `${ambienteId}:${login}`;
+    this.verificarBloqueio(chave);
     const erro = new UnauthorizedException('Usuário ou senha incorretos');
 
     const local = await this.db.query.usuarios.findFirst({
@@ -70,16 +95,16 @@ export class AuthService {
 
     if (local && local.origemAuth === 'LOCAL') {
       if (!local.ativo || !local.senhaHash || !(await bcrypt.compare(senha, local.senhaHash))) {
-        this.falhou(login);
+        this.falhou(chave);
         throw erro;
       }
-      this.tentativas.delete(login);
+      this.tentativas.delete(chave);
       return this.concluir(local.id, ip, 'Entrou no sistema');
     }
 
     const cfg = await this.parametros.obter('ldap');
     if (!cfg.ativo) {
-      this.falhou(login);
+      this.falhou(chave);
       if (local?.origemAuth === 'LDAP') {
         throw new UnauthorizedException('O login de rede está desativado. Fale com a TI.');
       }
@@ -96,10 +121,10 @@ export class AuthService {
       throw e;
     }
     if (!rede) {
-      this.falhou(login);
+      this.falhou(chave);
       throw erro;
     }
-    this.tentativas.delete(login);
+    this.tentativas.delete(chave);
     const id = await this.sincronizarUsuarioRede(rede);
     return this.concluir(id, ip, 'Entrou no sistema (login de rede)');
   }
@@ -189,9 +214,9 @@ export class AuthService {
    * (Resolvido aqui, e não no ClientesService, para não criar import circular com o setup.)
    */
   private async clienteDaRede(clienteIdConfigurado?: string | null): Promise<string> {
-    const cfg = await this.db.query.configuracao.findFirst({ where: eq(configuracao.id, 1) });
+    const amb = await this.db.query.ambientes.findFirst({ where: eq(ambientes.id, this.ctx.atual()), columns: { modo: true } });
     const cliente =
-      cfg?.modo === 'MSP'
+      amb?.modo === 'MSP'
         ? clienteIdConfigurado
           ? await this.db.query.clientes.findFirst({ where: eq(clientes.id, clienteIdConfigurado) })
           : undefined
@@ -224,7 +249,7 @@ export class AuthService {
 
   async emitirSessao(usuarioId: string) {
     const usuario = await this.perfil(usuarioId);
-    const token = await this.jwt.signAsync({ sub: usuario.id });
+    const token = await this.jwt.signAsync({ sub: usuario.id, amb: this.ctx.atual() });
     return { token, usuario };
   }
 

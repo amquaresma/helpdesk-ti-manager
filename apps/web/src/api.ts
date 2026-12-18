@@ -26,6 +26,26 @@ export class ErroApi extends Error {
   }
 }
 
+const CHAVE_AMBIENTE = 'helpdesk.ambiente';
+
+/** Último ambiente usado neste navegador (modo multi): a próxima visita já cai no login dele. */
+export function lerAmbienteSalvo(): string | null {
+  try {
+    return localStorage.getItem(CHAVE_AMBIENTE);
+  } catch {
+    return null;
+  }
+}
+
+export function salvarAmbiente(slug: string | null) {
+  try {
+    if (slug) localStorage.setItem(CHAVE_AMBIENTE, slug);
+    else localStorage.removeItem(CHAVE_AMBIENTE);
+  } catch {
+    /* sem storage: escolhe o ambiente de novo na próxima visita */
+  }
+}
+
 /** Ouvido pelo AuthProvider para deslogar quando a sessão expira. */
 export const eventoSessaoExpirada = new EventTarget();
 

@@ -9,7 +9,13 @@ export type StatusDisponibilidade =
   | 'OFFLINE';
 
 export interface StatusSetup {
+  /** unico: instalação própria de uma organização; multi: nuvem, cada um cria o seu ambiente */
+  modoInstalacao: 'unico' | 'multi';
+  cadastroAberto: boolean;
   setupConcluido: boolean;
+  /** endereço do ambiente: /entrar/<slug> */
+  slug?: string;
+  ambienteNaoEncontrado?: boolean;
   nomeOrganizacao?: string;
   modo?: ModoOperacao;
   corPrimaria?: string;
