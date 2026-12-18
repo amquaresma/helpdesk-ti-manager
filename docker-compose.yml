@@ -28,6 +28,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-helpdesk}:${POSTGRES_PASSWORD:-helpdesk}@db:5432/${POSTGRES_DB:-helpdesk}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      CHAVE_CRIPTOGRAFIA: ${CHAVE_CRIPTOGRAFIA:-}
       PORT: 3000
       UPLOADS_DIR: /app/uploads
     volumes:

@@ -93,6 +93,19 @@ export class AtualizarUsuarioDto {
   @IsOptional()
   @IsBoolean()
   ativo?: boolean;
+
+  /** Só admin: vincula a conta a um usuário do AD (a senha passa a ser a da rede). null desvincula. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  usuarioRede?: string | null;
+}
+
+export class PreferenciasDto {
+  @IsBoolean()
+  receberEmail: boolean;
 }
 
 export class AtualizarStatusDto {

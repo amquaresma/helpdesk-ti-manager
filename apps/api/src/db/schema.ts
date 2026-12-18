@@ -138,6 +138,8 @@ export const usuarios = pgTable(
     email: text('email').notNull().unique(),
     senhaHash: text('senha_hash'), // null quando o login é via LDAP
     origemAuth: origemAuth('origem_auth').notNull().default('LOCAL'),
+    usuarioRede: text('usuario_rede').unique(), // login do AD (sAMAccountName), em minúsculas
+    receberEmail: boolean('receber_email').notNull().default(true),
     perfil: perfil('perfil').notNull(),
     cargo: text('cargo'),
     telefone: text('telefone'),
@@ -380,6 +382,23 @@ export const notificacoes = pgTable(
   },
   (t) => [index('notificacoes_usuario_idx').on(t.usuarioId, t.lida, t.criadoEm)],
 );
+
+// =====================================================================
+// FASE 2.1 — Integrações (AD/LDAP, e-mail) e parâmetros
+// =====================================================================
+
+/**
+ * Parâmetros da instalação em JSON, um por chave ('ldap', 'email', 'chamados').
+ * Senhas dentro do JSON ficam criptografadas (ver common/cripto.ts).
+ */
+export const parametros = pgTable('parametros', {
+  chave: text('chave').primaryKey(),
+  valor: jsonb('valor').notNull(),
+  atualizadoEm: timestamp('atualizado_em', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
 
 // ---------- Relações (usadas pelas consultas db.query.*) ----------
 

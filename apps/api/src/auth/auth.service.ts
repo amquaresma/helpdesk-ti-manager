@@ -1,10 +1,20 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { eq } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { ehEquipeTi } from '../common/tipos';
 import { Db, InjectDb } from '../db/db.module';
-import { usuarios } from '../db/schema';
+import { clientes, configuracao, usuarios } from '../db/schema';
+import { ErroConexaoLdap, LdapService, normalizarLogin, UsuarioRede } from '../integracoes/ldap.service';
+import { ParametrosService } from '../integracoes/parametros.service';
 
 /** Colunas de usuário que podem sair da API (nunca o hash da senha). */
 export const COLUNAS_USUARIO_PUBLICO = {
@@ -22,39 +32,194 @@ export const COLUNAS_USUARIO_PUBLICO = {
   statusMensagem: true,
   statusAtualizadoEm: true,
   origemAuth: true,
+  usuarioRede: true,
+  receberEmail: true,
   ultimoLogin: true,
   criadoEm: true,
 } as const;
 
+/** Limite simples de tentativas erradas por login (evita adivinhação e bloqueio da conta no AD). */
+const MAX_TENTATIVAS = 8;
+const JANELA_MS = 15 * 60 * 1000;
+
 @Injectable()
 export class AuthService {
+  private readonly tentativas = new Map<string, { qtd: number; desde: number }>();
+
   constructor(
     @InjectDb() private readonly db: Db,
     private readonly jwt: JwtService,
     private readonly auditoria: AuditoriaService,
+    private readonly parametros: ParametrosService,
+    private readonly ldap: LdapService,
   ) {}
 
-  async login(email: string, senha: string, ip?: string) {
-    const usuario = await this.db.query.usuarios.findFirst({
-      where: eq(usuarios.email, email.trim().toLowerCase()),
+  /**
+   * Login por e-mail ou usuário de rede.
+   * 1. Conta local (com senha no sistema) → confere aqui. O admin do setup sempre entra assim.
+   * 2. Senão, se o login de rede estiver ativo → confere no AD e cria/atualiza a conta.
+   */
+  async login(identificador: string, senha: string, ip?: string) {
+    const login = normalizarLogin(identificador);
+    this.verificarBloqueio(login);
+    const erro = new UnauthorizedException('Usuário ou senha incorretos');
+
+    const local = await this.db.query.usuarios.findFirst({
+      where: or(eq(usuarios.email, login), eq(usuarios.usuarioRede, login)),
     });
 
-    // Mesma mensagem para e-mail inexistente e senha errada (não revela quem existe)
-    const erro = new UnauthorizedException('E-mail ou senha incorretos');
-    if (!usuario || !usuario.ativo || !usuario.senhaHash) throw erro;
-    if (!(await bcrypt.compare(senha, usuario.senhaHash))) throw erro;
+    if (local && local.origemAuth === 'LOCAL') {
+      if (!local.ativo || !local.senhaHash || !(await bcrypt.compare(senha, local.senhaHash))) {
+        this.falhou(login);
+        throw erro;
+      }
+      this.tentativas.delete(login);
+      return this.concluir(local.id, ip, 'Entrou no sistema');
+    }
 
-    await this.db.update(usuarios).set({ ultimoLogin: new Date() }).where(eq(usuarios.id, usuario.id));
+    const cfg = await this.parametros.obter('ldap');
+    if (!cfg.ativo) {
+      this.falhou(login);
+      if (local?.origemAuth === 'LDAP') {
+        throw new UnauthorizedException('O login de rede está desativado. Fale com a TI.');
+      }
+      throw erro;
+    }
+
+    let rede: UsuarioRede | null;
+    try {
+      rede = await this.ldap.autenticar(cfg, login, senha);
+    } catch (e) {
+      if (e instanceof ErroConexaoLdap) {
+        throw new ServiceUnavailableException(`Não foi possível falar com o servidor de rede: ${e.message}`);
+      }
+      throw e;
+    }
+    if (!rede) {
+      this.falhou(login);
+      throw erro;
+    }
+    this.tentativas.delete(login);
+    const id = await this.sincronizarUsuarioRede(rede);
+    return this.concluir(id, ip, 'Entrou no sistema (login de rede)');
+  }
+
+  /** Cria a conta no primeiro acesso ou atualiza nome, e-mail, cargo e perfil a partir do AD. */
+  private async sincronizarUsuarioRede(rede: UsuarioRede): Promise<string> {
+    const cfg = await this.parametros.obter('ldap');
+    const perfilGrupos = this.ldap.perfilPelosGrupos(cfg, rede.grupos);
+
+    let conta = await this.db.query.usuarios.findFirst({ where: eq(usuarios.usuarioRede, rede.usuario) });
+    if (!conta && rede.email) {
+      const porEmail = await this.db.query.usuarios.findFirst({ where: eq(usuarios.email, rede.email) });
+      if (porEmail?.origemAuth === 'LOCAL') {
+        // Não "toma" uma conta local só porque o e-mail bate: o admin precisa vincular.
+        throw new UnauthorizedException(
+          'Já existe uma conta com o seu e-mail criada no sistema. Peça à TI para vincular o seu usuário de rede a ela.',
+        );
+      }
+      conta = porEmail;
+    }
+
+    if (conta) {
+      if (!conta.ativo) throw new UnauthorizedException('Sua conta está desativada. Fale com a TI.');
+      const perfil = perfilGrupos ?? conta.perfil;
+      const vinculo =
+        perfil !== conta.perfil
+          ? ehEquipeTi(perfil)
+            ? { clienteId: null }
+            : { clienteId: conta.clienteId ?? (await this.clienteDaRede(cfg.clienteId)) }
+          : {};
+      await this.db
+        .update(usuarios)
+        .set({
+          nome: rede.nome,
+          ...(rede.email && { email: rede.email }),
+          cargo: rede.cargo ?? conta.cargo,
+          telefone: rede.telefone ?? conta.telefone,
+          usuarioRede: rede.usuario,
+          origemAuth: 'LDAP',
+          perfil,
+          ...vinculo,
+        })
+        .where(eq(usuarios.id, conta.id));
+      if (perfil !== conta.perfil) {
+        await this.auditoria.registrar({
+          usuarioId: conta.id,
+          acao: 'ATUALIZAR',
+          entidade: 'Usuario',
+          entidadeId: conta.id,
+          descricao: `Perfil de "${rede.nome}" mudou de ${conta.perfil} para ${perfil} pelos grupos do AD`,
+        });
+      }
+      return conta.id;
+    }
+
+    if (!cfg.criarUsuarios) {
+      throw new UnauthorizedException('Seu usuário de rede ainda não foi liberado neste sistema. Fale com a TI.');
+    }
+    const perfil = perfilGrupos ?? cfg.perfilPadrao;
+    const clienteId = ehEquipeTi(perfil) ? null : await this.clienteDaRede(cfg.clienteId);
+    const [nova] = await this.db
+      .insert(usuarios)
+      .values({
+        nome: rede.nome,
+        email: rede.email ?? `${rede.usuario}@sem-email.local`,
+        receberEmail: !!rede.email,
+        usuarioRede: rede.usuario,
+        origemAuth: 'LDAP',
+        perfil,
+        cargo: rede.cargo,
+        telefone: rede.telefone,
+        clienteId,
+      })
+      .returning({ id: usuarios.id });
     await this.auditoria.registrar({
-      usuarioId: usuario.id,
-      acao: 'LOGIN',
+      usuarioId: nova.id,
+      acao: 'CRIAR',
       entidade: 'Usuario',
-      entidadeId: usuario.id,
-      descricao: 'Entrou no sistema',
-      ip,
+      entidadeId: nova.id,
+      descricao: `Conta de "${rede.nome}" criada automaticamente no primeiro login de rede (${perfil})`,
     });
+    return nova.id;
+  }
 
-    return this.emitirSessao(usuario.id);
+  /**
+   * Cliente das contas que vêm do AD.
+   * (Resolvido aqui, e não no ClientesService, para não criar import circular com o setup.)
+   */
+  private async clienteDaRede(clienteIdConfigurado?: string | null): Promise<string> {
+    const cfg = await this.db.query.configuracao.findFirst({ where: eq(configuracao.id, 1) });
+    const cliente =
+      cfg?.modo === 'MSP'
+        ? clienteIdConfigurado
+          ? await this.db.query.clientes.findFirst({ where: eq(clientes.id, clienteIdConfigurado) })
+          : undefined
+        : await this.db.query.clientes.findFirst({ where: eq(clientes.principal, true) });
+    if (!cliente) {
+      throw new UnauthorizedException('Login de rede sem cliente definido. O administrador precisa escolher o cliente em Configurações.');
+    }
+    return cliente.id;
+  }
+
+  private async concluir(usuarioId: string, ip: string | undefined, descricao: string) {
+    await this.db.update(usuarios).set({ ultimoLogin: new Date() }).where(eq(usuarios.id, usuarioId));
+    await this.auditoria.registrar({ usuarioId, acao: 'LOGIN', entidade: 'Usuario', entidadeId: usuarioId, descricao, ip });
+    return this.emitirSessao(usuarioId);
+  }
+
+  private verificarBloqueio(login: string) {
+    const t = this.tentativas.get(login);
+    if (t && Date.now() - t.desde < JANELA_MS && t.qtd >= MAX_TENTATIVAS) {
+      throw new HttpException('Muitas tentativas. Aguarde alguns minutos e tente de novo.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
+
+  private falhou(login: string) {
+    const t = this.tentativas.get(login);
+    if (!t || Date.now() - t.desde >= JANELA_MS) this.tentativas.set(login, { qtd: 1, desde: Date.now() });
+    else t.qtd++;
+    if (this.tentativas.size > 10_000) this.tentativas.clear(); // não deixa crescer sem limite
   }
 
   async emitirSessao(usuarioId: string) {

@@ -6,6 +6,7 @@ import {
   AtualizarStatusDto,
   AtualizarUsuarioDto,
   CriarUsuarioDto,
+  PreferenciasDto,
   RedefinirSenhaDto,
   TrocarSenhaDto,
 } from './usuarios.dto';
@@ -27,6 +28,11 @@ export class UsuariosController {
   @Patch('me/senha')
   minhaSenha(@Body() dto: TrocarSenhaDto, @UsuarioAtual() u: UsuarioAutenticado) {
     return this.usuarios.trocarSenha(u.id, dto);
+  }
+
+  @Patch('me/preferencias')
+  minhasPreferencias(@Body() dto: PreferenciasDto, @UsuarioAtual() u: UsuarioAutenticado) {
+    return this.usuarios.preferencias(u.id, dto);
   }
 
   @Get('disponibilidade')

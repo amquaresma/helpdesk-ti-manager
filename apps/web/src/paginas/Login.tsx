@@ -6,7 +6,7 @@ import { Usuario } from '../tipos';
 
 export default function Login() {
   const { config, entrar } = useSessao();
-  const [email, setEmail] = useState('');
+  const [login, setLogin] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -18,7 +18,7 @@ export default function Login() {
     try {
       const r = await api<{ token: string; usuario: Usuario }>('/auth/login', {
         metodo: 'POST',
-        corpo: { email, senha },
+        corpo: { login, senha },
       });
       entrar(r.token, r.usuario);
     } catch (e) {
@@ -39,11 +39,18 @@ export default function Login() {
           <p className="text-sm text-slate-500">Helpdesk TI</p>
         </div>
         <form className="space-y-4" onSubmit={enviar}>
-          <Campo rotulo="E-mail">
-            <Entrada type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+          <Campo rotulo={config?.loginRede ? 'Usuário de rede ou e-mail' : 'E-mail'} dica={config?.loginRede ? 'O mesmo usuário e senha do computador' : undefined}>
+            <Entrada
+              type={config?.loginRede ? 'text' : 'email'}
+              autoComplete="username"
+              required
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
+              autoFocus
+            />
           </Campo>
           <Campo rotulo="Senha">
-            <Entrada type="password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
+            <Entrada type="password" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
           </Campo>
           <Alerta>{erro}</Alerta>
           <Botao type="submit" className="w-full" disabled={enviando}>

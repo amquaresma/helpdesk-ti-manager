@@ -14,7 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import { api } from '../api';
 import Notificacoes from './Notificacoes';
 import { useSessao } from '../sessao';
@@ -121,10 +121,10 @@ export default function Layout() {
                 </select>
               </label>
             )}
-            <div className="hidden text-right sm:block">
+            <Link to="/conta" className="hidden rounded-lg px-2 py-1 text-right hover:bg-slate-50 sm:block" title="Minha conta">
               <p className="text-sm font-medium text-slate-900">{usuario.nome}</p>
               <p className="text-xs text-slate-500">{NOMES_PERFIL[usuario.perfil]}</p>
-            </div>
+            </Link>
             <button onClick={sair} className="text-slate-400 hover:text-slate-600" title="Sair" aria-label="Sair">
               <LogOut size={18} />
             </button>

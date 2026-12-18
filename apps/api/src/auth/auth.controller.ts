@@ -1,12 +1,22 @@
 import { Body, Controller, Get, HttpCode, Ip, Post } from '@nestjs/common';
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { Publico, UsuarioAtual } from '../common/decorators';
 import { UsuarioAutenticado } from '../common/tipos';
 import { AuthService } from './auth.service';
 
 class LoginDto {
-  @IsEmail({}, { message: 'Informe um e-mail válido' })
-  email: string;
+  /** E-mail ou usuário de rede (joao, EMPRESA\\joao, joao@empresa.local) */
+  @ValidateIf((o) => !o.email)
+  @IsString()
+  @MinLength(1, { message: 'Informe o e-mail ou usuário' })
+  @MaxLength(200)
+  login?: string;
+
+  /** Nome antigo do campo, ainda aceito */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  email?: string;
 
   @IsString()
   @MinLength(1, { message: 'Informe a senha' })
@@ -21,7 +31,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   login(@Body() dto: LoginDto, @Ip() ip: string) {
-    return this.auth.login(dto.email, dto.senha, ip);
+    return this.auth.login((dto.login ?? dto.email)!, dto.senha, ip);
   }
 
   @Get('me')

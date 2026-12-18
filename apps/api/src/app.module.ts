@@ -10,6 +10,7 @@ import { CategoriasModule } from './categorias/categorias.module';
 import { ChamadosModule } from './chamados/chamados.module';
 import { ClientesModule } from './clientes/clientes.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { IntegracoesModule } from './integracoes/integracoes.module';
 import { NotificacoesModule } from './notificacoes/notificacoes.module';
 import { PerfisGuard } from './common/guards/perfis.guard';
 import { OrganizacaoModule } from './organizacao/organizacao.module';
@@ -26,6 +27,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
       signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN ?? '8h') as `${number}h` },
     }),
     DbModule,
+    IntegracoesModule,
     AuditoriaModule,
     SetupModule,
     AuthModule,

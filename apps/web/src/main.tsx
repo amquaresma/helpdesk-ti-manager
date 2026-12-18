@@ -12,6 +12,7 @@ import Clientes from './paginas/Clientes';
 import Configuracoes from './paginas/Configuracoes';
 import EditarArtigo from './paginas/EditarArtigo';
 import Login from './paginas/Login';
+import MinhaConta from './paginas/MinhaConta';
 import NovoChamado from './paginas/NovoChamado';
 import Organizacao from './paginas/Organizacao';
 import Painel from './paginas/Painel';
@@ -47,6 +48,7 @@ function App() {
         <Route path="armario/:id" element={<Artigo />} />
         <Route path="armario/:id/editar" element={<EditarArtigo key="editar" />} />
         <Route path="configuracoes" element={<Configuracoes />} />
+        <Route path="conta" element={<MinhaConta />} />
         <Route path="organizacao" element={<Organizacao />} />
         <Route path="usuarios" element={<Usuarios />} />
         <Route path="clientes" element={<Clientes />} />

@@ -29,6 +29,7 @@ import {
   VincularArtigoDto,
 } from './chamados.dto';
 import { ChamadosService, Fila } from './chamados.service';
+import { RotinasService } from './rotinas.service';
 import { SlaService } from './sla.service';
 
 const FILAS: Fila[] = ['abertos', 'meus', 'sem_tecnico', 'atrasados', 'concluidos', 'todos'];
@@ -38,6 +39,7 @@ export class ChamadosController {
   constructor(
     private readonly chamados: ChamadosService,
     private readonly sla: SlaService,
+    private readonly rotinas: RotinasService,
   ) {}
 
   // ---------- SLA ----------
@@ -51,6 +53,15 @@ export class ChamadosController {
   @Put('sla')
   atualizarSla(@Body() dto: AtualizarSlaDto, @UsuarioAtual() u: UsuarioAutenticado) {
     return this.sla.atualizar(dto, u.id);
+  }
+
+  // ---------- Rotinas ----------
+
+  /** Roda agora o fechamento automático (normalmente roda de hora em hora). */
+  @Perfis('ADMIN', 'GESTOR_TI')
+  @Post('chamados/rotinas/fechar-resolvidos')
+  async fecharResolvidos() {
+    return { fechados: await this.rotinas.executar() };
   }
 
   // ---------- Chamados ----------

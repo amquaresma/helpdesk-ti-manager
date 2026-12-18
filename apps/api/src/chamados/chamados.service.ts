@@ -611,6 +611,45 @@ export class ChamadosService {
   }
 
   // =====================================================================
+  // Rotina: fechamento automático
+  // =====================================================================
+
+  /**
+   * Fecha resolvidos que o solicitante não confirmou em N dias (Configurações → Atendimento).
+   * O UPDATE com condição de status torna a rotina segura mesmo rodando duas vezes ao mesmo tempo.
+   */
+  async fecharResolvidosAntigos(dias: number) {
+    if (dias <= 0) return 0;
+    const limite = new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
+    const fechados = await this.db
+      .update(chamados)
+      .set({ status: 'FECHADO', fechadoEm: new Date() })
+      .where(and(eq(chamados.status, 'RESOLVIDO'), lt(chamados.resolvidoEm, limite)))
+      .returning({ id: chamados.id, numero: chamados.numero, titulo: chamados.titulo, solicitanteId: chamados.solicitanteId, tecnicoId: chamados.tecnicoId });
+
+    for (const c of fechados) {
+      await this.interagir(this.db, c.id, c.solicitanteId, 'STATUS', null, {
+        de: 'RESOLVIDO',
+        para: 'FECHADO',
+        frase: `Fechado automaticamente: ${dias} dia(s) sem confirmação do solicitante`,
+      }).catch(() => {});
+      await this.notificacoes.notificar([c.solicitanteId, c.tecnicoId], {
+        titulo: `Chamado #${c.numero} fechado automaticamente`,
+        texto: `"${c.titulo}" estava resolvido há ${dias} dia(s) sem confirmação. Se o problema voltou, abra um novo chamado.`,
+        link: `/chamados/${c.id}`,
+      });
+    }
+    if (fechados.length) {
+      await this.auditoria.registrar({
+        acao: 'FECHAMENTO_AUTOMATICO',
+        entidade: 'Chamado',
+        descricao: `Fechou automaticamente ${fechados.length} chamado(s) resolvido(s) sem confirmação: ${fechados.map((c) => `#${c.numero}`).join(', ')}`,
+      });
+    }
+    return fechados.length;
+  }
+
+  // =====================================================================
   // Auxiliares
   // =====================================================================
 

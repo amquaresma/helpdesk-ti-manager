@@ -42,6 +42,7 @@ export default function Chamado() {
   const [erroCarga, setErroCarga] = useState('');
   const [erro, setErro] = useState((local.state as { avisoAnexo?: string } | null)?.avisoAnexo ?? '');
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [diasFechamento, setDiasFechamento] = useState(0);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
 
   // resposta
@@ -75,6 +76,10 @@ export default function Chamado() {
     const t = setInterval(carregar, 30_000);
     return () => clearInterval(t);
   }, [carregar]);
+
+  useEffect(() => {
+    api<{ fecharResolvidosAposDias: number }>('/integracoes/chamados').then((r) => setDiasFechamento(r.fecharResolvidosAposDias)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!ti) return;
@@ -162,6 +167,11 @@ export default function Chamado() {
       {dono && c.status === 'RESOLVIDO' && (
         <Cartao className="mb-4 border-emerald-200 p-5">
           <p className="font-medium text-slate-900">A TI marcou este chamado como resolvido. O problema foi resolvido?</p>
+          {diasFechamento > 0 && c.resolvidoEm && (
+            <p className="mt-1 text-xs text-slate-500">
+              Sem resposta, ele fecha sozinho em {dataHora(new Date(new Date(c.resolvidoEm).getTime() + diasFechamento * 864e5).toISOString())}.
+            </p>
+          )}
           <div className="mt-3 flex items-center gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
               <button key={n} type="button" onClick={() => setNota(n)} aria-label={`${n} estrelas`}>

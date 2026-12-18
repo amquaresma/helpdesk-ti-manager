@@ -24,6 +24,7 @@ import {
   AtualizarStatusDto,
   AtualizarUsuarioDto,
   CriarUsuarioDto,
+  PreferenciasDto,
   RedefinirSenhaDto,
   TrocarSenhaDto,
 } from './usuarios.dto';
@@ -140,6 +141,15 @@ export class UsuariosService {
       throw new ForbiddenException('Só um administrador pode alterar outro administrador');
     }
     if (dto.perfil) this.validarPerfilPermitido(dto.perfil, autor);
+    if (dto.usuarioRede !== undefined && autor.perfil !== 'ADMIN') {
+      throw new ForbiddenException('Só um administrador pode vincular contas ao usuário de rede');
+    }
+    const rede =
+      dto.usuarioRede === undefined
+        ? {}
+        : dto.usuarioRede === null
+          ? { usuarioRede: null, origemAuth: 'LOCAL' as const }
+          : { usuarioRede: dto.usuarioRede.trim().toLowerCase().split('\\').pop()!, origemAuth: 'LDAP' as const, senhaHash: null };
     if (id === autor.id && (dto.ativo === false || (dto.perfil && dto.perfil !== atual.perfil))) {
       throw new BadRequestException('Você não pode desativar nem mudar o perfil da própria conta');
     }
@@ -160,6 +170,7 @@ export class UsuariosService {
           cargo: dto.cargo,
           telefone: dto.telefone,
           ativo: dto.ativo,
+          ...rede,
           ...vinculos,
           ...(dto.ativo === false && { status: 'OFFLINE' as const }),
         })
@@ -215,8 +226,16 @@ export class UsuariosService {
     return { ok: true };
   }
 
+  async preferencias(usuarioId: string, dto: PreferenciasDto) {
+    await this.db.update(usuarios).set({ receberEmail: dto.receberEmail }).where(eq(usuarios.id, usuarioId));
+    return this.buscar(usuarioId);
+  }
+
   async trocarSenha(usuarioId: string, dto: TrocarSenhaDto) {
     const usuario = await this.db.query.usuarios.findFirst({ where: eq(usuarios.id, usuarioId) });
+    if (usuario?.origemAuth === 'LDAP') {
+      throw new BadRequestException('Você entra com a senha da rede. Troque-a pelo Windows ou com a TI.');
+    }
     if (!usuario?.senhaHash || !(await bcrypt.compare(dto.senhaAtual, usuario.senhaHash))) {
       throw new BadRequestException('Senha atual incorreta');
     }
@@ -287,7 +306,12 @@ export class UsuariosService {
   }
 
   private traduzirErro(erro: unknown) {
-    if (ehViolacaoUnica(erro)) return new ConflictException('Já existe um usuário com esse e-mail');
+    if (ehViolacaoUnica(erro)) {
+      const detalhe = String((erro as { detail?: string; cause?: { detail?: string } }).cause?.detail ?? (erro as { detail?: string }).detail ?? '');
+      return new ConflictException(
+        detalhe.includes('usuario_rede') ? 'Esse usuário de rede já está vinculado a outra conta' : 'Já existe um usuário com esse e-mail',
+      );
+    }
     return erro;
   }
 }

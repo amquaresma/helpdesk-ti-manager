@@ -4,6 +4,7 @@ import { UsuarioAtual } from '../common/decorators';
 import { UsuarioAutenticado } from '../common/tipos';
 import { Db, InjectDb } from '../db/db.module';
 import { notificacoes } from '../db/schema';
+import { EmailService } from '../integracoes/email.service';
 
 export interface NovaNotificacao {
   titulo: string;
@@ -13,7 +14,10 @@ export interface NovaNotificacao {
 
 @Injectable()
 export class NotificacoesService {
-  constructor(@InjectDb() private readonly db: Db) {}
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly email: EmailService,
+  ) {}
 
   /** Envia a mesma notificação para várias pessoas (ignora repetidos e quem causou o evento). */
   async notificar(usuarioIds: (string | null | undefined)[], n: NovaNotificacao, exceto?: string) {
@@ -24,6 +28,8 @@ export class NotificacoesService {
     } catch (erro) {
       console.error('Falha ao criar notificação', erro);
     }
+    // E-mail vai em segundo plano: a resposta da tela não espera o servidor de e-mail
+    void this.email.enviarNotificacao(destinos, n);
   }
 
   async listar(usuarioId: string) {

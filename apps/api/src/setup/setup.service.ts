@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AuthService } from '../auth/auth.service';
+import { ParametrosService } from '../integracoes/parametros.service';
 import { Db, InjectDb } from '../db/db.module';
 import { clientes, configuracao, ModoOperacao, usuarios } from '../db/schema';
 import { AtualizarConfiguracaoDto, ConcluirSetupDto } from './setup.dto';
@@ -12,6 +13,7 @@ export class SetupService {
     @InjectDb() private readonly db: Db,
     private readonly auth: AuthService,
     private readonly auditoria: AuditoriaService,
+    private readonly parametros: ParametrosService,
   ) {}
 
   private buscarConfig() {
@@ -27,6 +29,8 @@ export class SetupService {
       modo: config.modo,
       corPrimaria: config.corPrimaria,
       logoUrl: config.logoUrl,
+      /** A tela de login muda o rótulo para "e-mail ou usuário de rede" */
+      loginRede: (await this.parametros.obter('ldap')).ativo,
     };
   }
 

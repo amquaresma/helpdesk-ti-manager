@@ -14,6 +14,7 @@ export interface StatusSetup {
   modo?: ModoOperacao;
   corPrimaria?: string;
   logoUrl?: string | null;
+  loginRede?: boolean;
 }
 
 export interface Ref {
@@ -36,6 +37,9 @@ export interface Usuario {
   statusMensagem: string | null;
   statusAtualizadoEm: string | null;
   ultimoLogin: string | null;
+  origemAuth: 'LOCAL' | 'LDAP';
+  usuarioRede: string | null;
+  receberEmail: boolean;
   cliente?: Ref | null;
   setor?: (Ref & { unidade?: Ref }) | null;
   sala?: Ref | null;
@@ -261,3 +265,39 @@ export interface Notificacao {
 }
 
 export type Sla = Record<Criticidade, { respostaMin: number; solucaoMin: number }>;
+
+// =====================================================================
+// Fase 2.1 — Integrações
+// =====================================================================
+
+export interface ConfigLdap {
+  ativo: boolean;
+  url: string;
+  bindDn: string;
+  baseDn: string;
+  atributoLogin: 'sAMAccountName' | 'uid';
+  ignorarCertificado: boolean;
+  criarUsuarios: boolean;
+  perfilPadrao: Perfil;
+  grupos: Partial<Record<Perfil, string>>;
+  clienteId?: string | null;
+  senhaDefinida: boolean;
+}
+
+export interface ConfigEmail {
+  ativo: boolean;
+  host: string;
+  porta: number;
+  seguro: boolean;
+  usuario: string;
+  remetente: string;
+  urlSistema: string;
+  ignorarCertificado: boolean;
+  senhaDefinida: boolean;
+}
+
+export interface EtapaTeste {
+  etapa: string;
+  ok: boolean;
+  detalhe: string;
+}

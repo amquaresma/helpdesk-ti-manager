@@ -14,7 +14,8 @@ Funciona em dois modos, escolhidos na instalação:
 | Front | React 19 + TypeScript + Vite + Tailwind CSS 4 |
 | API | NestJS 11 + TypeScript |
 | Banco | PostgreSQL 16 + Drizzle ORM |
-| Login | JWT (LDAP/Active Directory no roadmap) |
+| Login | JWT local + Active Directory/LDAP (opcional) |
+| E-mail | SMTP (opcional) |
 | Deploy | Docker Compose |
 
 ## Rodando em desenvolvimento (Codespaces ou local)
@@ -70,7 +71,8 @@ apps/
       artigos/            armário digital (busca, versões)
       anexos/             upload e download protegido de arquivos
       categorias/         categorias de atendimento
-      notificacoes/       avisos dentro do sistema
+      notificacoes/       avisos no sino (e por e-mail, se configurado)
+      integracoes/        AD/LDAP, e-mail (SMTP) e parâmetros
       auth/               login e sessão
       clientes/           clientes (modo MSP)
       organizacao/        unidades, setores e salas
@@ -78,7 +80,7 @@ apps/
       auditoria/          registro de todas as ações
   web/
     src/
-      paginas/            Painel, Chamados, Armário digital, Configurações, Organização, Usuários, Clientes, Auditoria
+      paginas/            Painel, Chamados, Armário digital, Configurações, Minha conta, Organização, Usuários, Clientes, Auditoria
       componentes/        Layout e componentes de UI
 ```
 
@@ -117,6 +119,31 @@ Os arquivos ficam em `apps/api/uploads` (ou em `UPLOADS_DIR`). No Docker, ficam 
 
 Procedimentos em Markdown, com categoria, palavras-chave, imagens, histórico de versões e visibilidade (**só TI** ou **todos**). A busca entende português: procurar "impressoras" acha "impressora". Técnicos vinculam o procedimento usado ao chamado.
 
+## Login de rede (Active Directory)
+
+Em **Configurações → Login de rede (AD)** (só administradores):
+
+1. Informe o endereço (`ldaps://dc01.empresa.local:636` é o recomendado), a **conta de serviço** (só precisa ler usuários) e o **DN base**.
+2. Use **Testar conexão** com um usuário real: o teste mostra se conectou, se achou a pessoa, que perfil ela receberia e se a senha confere.
+3. Ative e salve.
+
+Depois disso, as pessoas entram com o mesmo usuário e senha do computador (`joao.silva`, `EMPRESA\joao.silva` ou o e-mail).
+
+- **Primeiro login:** a conta é criada sozinha (pode desligar). O perfil vem do padrão ou dos **grupos do AD** configurados. Com grupos configurados, o AD decide o perfil a cada login.
+- **Contas locais continuam valendo.** O admin criado na instalação sempre entra com a senha do sistema, mesmo com o AD fora do ar.
+- **Migrar uma conta existente:** edite o usuário e preencha "Usuário de rede". O histórico de chamados é mantido.
+- **Segurança:** a senha da conta de serviço fica criptografada no banco (AES-256-GCM, chave em `CHAVE_CRIPTOGRAFIA` ou `JWT_SECRET`). Senha vazia nunca é aceita (evita o "bind anônimo"). Os filtros de busca são escapados, e depois de 8 tentativas erradas o login fica bloqueado por 15 minutos.
+
+## E-mail
+
+Em **Configurações → E-mail**: servidor SMTP, porta, usuário, senha, remetente e o **endereço do sistema** (usado nos links). Tem botão de teste.
+
+Com o e-mail ativo, cada aviso do sino também vai por e-mail, um por pessoa. Cada um pode desligar os e-mails em **Minha conta**.
+
+## Fechamento automático
+
+Em **Configurações → Atendimento**: chamado resolvido que o solicitante não confirma é fechado depois de N dias (padrão 3; 0 desliga). A verificação roda de hora em hora, e o botão "Executar agora" roda na hora.
+
 ## Princípios
 
 - **Disponibilidade é informada pela própria pessoa**, nunca rastreada.
@@ -128,8 +155,8 @@ Procedimentos em Markdown, com categoria, palavras-chave, imagens, histórico de
 
 - [x] **Fase 1 — Base**: instalação, modos interno/MSP, estrutura organizacional, usuários, perfis, disponibilidade, auditoria
 - [x] **Fase 2 — Núcleo**: chamados (filas, SLA, criticidade, anexos, avaliação), armário digital, notificações no sistema
-- [ ] **Fase 2.1**: login via LDAP/AD, notificações por e-mail, fechamento automático de resolvidos
-- [ ] **Fase 3 — Recursos**: patrimônio com etiqueta QR, estoque integrado aos chamados, termo de responsabilidade, licenças e garantias, importação de planilhas
+- [x] **Fase 2.1**: login via AD/LDAP, notificações por e-mail, fechamento automático de resolvidos, Minha conta
+- [ ] **Fase 3 — Recursos**: patrimônio, estoque integrado aos chamados, termo de responsabilidade, licenças e garantias, importação de planilhas. Etiqueta QR como página opcional, para quem quiser imprimir
 - [ ] **Fase 4 — Comunicação**: chat (canais, mensagens diretas, chat do chamado), comunicados com confirmação de leitura, incidente em massa
 - [ ] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
 

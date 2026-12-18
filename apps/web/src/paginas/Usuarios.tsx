@@ -14,9 +14,10 @@ interface Formulario {
   setorId: string;
   salaId: string;
   cargo: string;
+  usuarioRede: string;
 }
 
-const VAZIO: Formulario = { nome: '', email: '', senha: '', perfil: 'COLABORADOR', clienteId: '', setorId: '', salaId: '', cargo: '' };
+const VAZIO: Formulario = { nome: '', email: '', senha: '', perfil: 'COLABORADOR', clienteId: '', setorId: '', salaId: '', cargo: '', usuarioRede: '' };
 
 export default function Usuarios() {
   const { config, usuario: eu } = useSessao();
@@ -72,6 +73,7 @@ export default function Usuarios() {
             setorId: u.setorId ?? '',
             salaId: u.salaId ?? '',
             cargo: u.cargo ?? '',
+            usuarioRede: u.usuarioRede ?? '',
           },
     );
   }
@@ -87,6 +89,11 @@ export default function Usuarios() {
       clienteId: msp && !equipeTi ? form.clienteId || undefined : undefined,
       setorId: form.setorId || (editando === 'novo' ? undefined : null),
       salaId: form.salaId || (editando === 'novo' ? undefined : null),
+      // Só o admin mexe no vínculo com o AD, e só quando o valor mudou
+      ...(eu?.perfil === 'ADMIN' &&
+        editando !== 'novo' &&
+        editando &&
+        form.usuarioRede.trim() !== (editando.usuarioRede ?? '') && { usuarioRede: form.usuarioRede.trim() || null }),
     };
     try {
       if (editando === 'novo') {
@@ -154,7 +161,14 @@ export default function Usuarios() {
                 {lista.map((u) => (
                   <tr key={u.id} className={u.ativo ? '' : 'opacity-50'}>
                     <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{u.nome}{!u.ativo && ' (inativo)'}</p>
+                      <p className="font-medium text-slate-900">
+                        {u.nome}{!u.ativo && ' (inativo)'}
+                        {u.origemAuth === 'LDAP' && (
+                          <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 align-middle text-[10px] font-medium uppercase text-sky-800" title={`Usuário de rede: ${u.usuarioRede}`}>
+                            Rede
+                          </span>
+                        )}
+                      </p>
                       <p className="text-xs text-slate-500">{u.email}</p>
                     </td>
                     <td className="px-4 py-3">{NOMES_PERFIL[u.perfil]}</td>
@@ -223,6 +237,18 @@ export default function Usuarios() {
               </Selecao>
             </Campo>
           </div>
+          {eu?.perfil === 'ADMIN' && editando && editando !== 'novo' && (
+            <Campo
+              rotulo="Usuário de rede (AD)"
+              dica={
+                form.usuarioRede
+                  ? 'A pessoa passa a entrar com o usuário e a senha do computador. A senha local deixa de valer.'
+                  : 'Preencha para a pessoa entrar com o login do computador (ex.: joao.silva). Vazio = senha do sistema.'
+              }
+            >
+              <Entrada value={form.usuarioRede} placeholder="joao.silva" onChange={(e) => setForm({ ...form, usuarioRede: e.target.value })} />
+            </Campo>
+          )}
           <Alerta>{erro}</Alerta>
           <div className="flex justify-between gap-2">
             {editando && editando !== 'novo' && editando.id !== eu?.id ? (
