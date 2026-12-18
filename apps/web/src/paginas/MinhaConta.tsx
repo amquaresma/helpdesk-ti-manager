@@ -1,15 +1,26 @@
-import { CheckCircle2, KeyRound, Mail, Network } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { CheckCircle2, FileSignature, KeyRound, Mail, Monitor, Network } from 'lucide-react';
+import { FormEvent, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { dataHora } from '../componentes/chamados';
 import { api } from '../api';
 import { Alerta, Botao, Cabecalho, Campo, Cartao, Entrada } from '../componentes/ui';
 import { useSessao } from '../sessao';
-import { NOMES_PERFIL } from '../tipos';
+import { AtivoResumo, codigoAtivo, descricaoAtivo, NOMES_PERFIL, TermoResumo } from '../tipos';
 
 export default function MinhaConta() {
   const { usuario, recarregarUsuario } = useSessao();
   const [senhas, setSenhas] = useState({ atual: '', nova: '', confirmacao: '' });
   const [msgSenha, setMsgSenha] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvandoEmail, setSalvandoEmail] = useState(false);
+  const [equipamentos, setEquipamentos] = useState<AtivoResumo[]>([]);
+  const [termos, setTermos] = useState<TermoResumo[]>([]);
+
+  useEffect(() => {
+    if (!usuario) return;
+    api<{ itens: AtivoResumo[] }>(`/ativos?responsavelId=${usuario.id}`).then((r) => setEquipamentos(r.itens)).catch(() => {});
+    api<TermoResumo[]>('/termos/meus').then(setTermos).catch(() => {});
+  }, [usuario]);
+
   if (!usuario) return null;
   const rede = usuario.origemAuth === 'LDAP';
   const semEmail = usuario.email.endsWith('@sem-email.local');
@@ -50,6 +61,36 @@ export default function MinhaConta() {
         </Cartao>
 
         <div className="space-y-6">
+          <Cartao>
+            <p className="flex items-center gap-2 border-b border-slate-200 px-5 py-3 font-medium text-slate-900"><Monitor size={16} /> Equipamentos comigo</p>
+            {equipamentos.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-slate-500">Nenhum equipamento sob sua responsabilidade.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {equipamentos.map((a) => {
+                  const termo = termos.find((t) => t.ativo?.id === a.id && !t.aceitoEm);
+                  return (
+                    <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                      <Link to={`/patrimonio/${a.id}`} className="text-slate-800 hover:text-primaria">
+                        <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
+                      </Link>
+                      {termo && (
+                        <Link to={`/termos/${termo.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:underline">
+                          <FileSignature size={13} /> Aceitar termo
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {termos.some((t) => t.aceitoEm) && (
+              <p className="border-t border-slate-100 px-5 py-2 text-xs text-slate-500">
+                Termos aceitos: {termos.filter((t) => t.aceitoEm).map((t) => `${t.ativo ? codigoAtivo(t.ativo.codigo) : ''} em ${dataHora(t.aceitoEm!)}`).join(' · ')}
+              </p>
+            )}
+          </Cartao>
+
           <Cartao className="p-5">
             <div className="flex items-start justify-between gap-4">
               <div>

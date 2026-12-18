@@ -1,4 +1,4 @@
-import { MapPin, Plus, Star } from 'lucide-react';
+import { FileSignature, MapPin, Plus, Star } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -38,16 +38,20 @@ export default function Painel() {
   const ti = !!usuario && EQUIPE_TI.includes(usuario.perfil);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
   const [ind, setInd] = useState<Indicadores | null>(null);
+  const [ativosResumo, setAtivosResumo] = useState<{ garantiaVencendo: number; emManutencao: number; termosPendentes: number } | null>(null);
+  const [estoqueResumo, setEstoqueResumo] = useState<{ abaixoMinimo: number } | null>(null);
 
   useEffect(() => {
     const carregar = () => {
       api<MembroEquipe[]>('/usuarios/disponibilidade').then(setEquipe).catch(() => {});
       api<Indicadores>('/chamados/indicadores').then(setInd).catch(() => {});
+      api<typeof ativosResumo>('/ativos/resumo').then(setAtivosResumo).catch(() => {});
+      if (ti) api<typeof estoqueResumo>('/estoque/resumo').then(setEstoqueResumo).catch(() => {});
     };
     carregar();
     const intervalo = setInterval(carregar, 30_000); // vira WebSocket na fase do chat
     return () => clearInterval(intervalo);
-  }, [usuario?.status]);
+  }, [usuario?.status, ti]);
 
   return (
     <>
@@ -56,6 +60,13 @@ export default function Painel() {
         descricao={ti ? 'Visão geral do atendimento' : 'Precisa de ajuda da TI? Abra um chamado.'}
         acoes={<Link to="/chamados/novo"><Botao><Plus size={16} /> Abrir chamado</Botao></Link>}
       />
+
+      {ativosResumo && ativosResumo.termosPendentes > 0 && (
+        <Link to="/conta" className="mb-6 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
+          <FileSignature size={18} />
+          Você tem {ativosResumo.termosPendentes} termo(s) de responsabilidade de equipamento para aceitar.
+        </Link>
+      )}
 
       {ind && (
         <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -74,6 +85,14 @@ export default function Painel() {
               <CartaoNumero rotulo="Resolvidos (24 h)" valor={ind.resolvidos24h} />
             </>
           )}
+        </div>
+      )}
+
+      {ti && ativosResumo && estoqueResumo && (
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <CartaoNumero rotulo="Estoque abaixo do mínimo" valor={estoqueResumo.abaixoMinimo} para="/estoque?abaixo=1" destaque={estoqueResumo.abaixoMinimo ? 'alerta' : undefined} />
+          <CartaoNumero rotulo="Garantias vencendo (30 dias)" valor={ativosResumo.garantiaVencendo} para="/patrimonio?garantia=vencendo" destaque={ativosResumo.garantiaVencendo ? 'alerta' : undefined} />
+          <CartaoNumero rotulo="Equipamentos em manutenção" valor={ativosResumo.emManutencao} para="/patrimonio?status=EM_MANUTENCAO" />
         </div>
       )}
 

@@ -29,6 +29,13 @@
       "when": 1797620449650,
       "tag": "0003_fase21_integracoes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797621553108,
+      "tag": "0004_fase3_patrimonio_estoque",
+      "breakpoints": true
     }
   ]
 }

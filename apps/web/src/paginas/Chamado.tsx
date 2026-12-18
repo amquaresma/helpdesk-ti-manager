@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Lock, MapPin, RefreshCcw, Star, User, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Lock, MapPin, Monitor, Package, RefreshCcw, Star, User, X } from 'lucide-react';
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, enviarArquivos } from '../api';
@@ -8,6 +8,10 @@ import { Alerta, Botao, Cartao, Entrada, Modal, Selecao } from '../componentes/u
 import { useSessao } from '../sessao';
 import {
   ArtigoResumo,
+  AtivoResumo,
+  codigoAtivo,
+  descricaoAtivo,
+  ItemEstoque,
   Categoria,
   ChamadoDetalhe,
   Criticidade,
@@ -59,6 +63,13 @@ export default function Chamado() {
   const [nota, setNota] = useState(0);
   const [comentarioNota, setComentarioNota] = useState('');
 
+  // equipamento e peças (Fase 3)
+  const [buscaAtivo, setBuscaAtivo] = useState('');
+  const [ativosAchados, setAtivosAchados] = useState<AtivoResumo[]>([]);
+  const [pecas, setPecas] = useState<{ id: string; quantidade: number; criadoEm: string; item: { id: string; nome: string; unidade: string }; usuario: { nome: string } | null }[]>([]);
+  const [itensEstoque, setItensEstoque] = useState<ItemEstoque[]>([]);
+  const [peca, setPeca] = useState({ itemId: '', quantidade: '1' });
+
   // procedimentos
   const [buscaArtigo, setBuscaArtigo] = useState('');
   const [artigosEncontrados, setArtigosEncontrados] = useState<ArtigoResumo[]>([]);
@@ -85,7 +96,32 @@ export default function Chamado() {
     if (!ti) return;
     api<Categoria[]>('/categorias').then(setCategorias);
     api<MembroEquipe[]>('/usuarios/disponibilidade').then(setEquipe);
+    api<ItemEstoque[]>('/estoque').then(setItensEstoque).catch(() => {});
   }, [ti]);
+
+  const carregarPecas = useCallback(() => {
+    if (ti) api<typeof pecas>(`/estoque/chamado/${id}`).then(setPecas).catch(() => {});
+  }, [ti, id]);
+  useEffect(() => {
+    carregarPecas();
+  }, [carregarPecas]);
+
+  useEffect(() => {
+    if (!ti || buscaAtivo.trim().length < 2) return setAtivosAchados([]);
+    const t = setTimeout(() => api<{ itens: AtivoResumo[] }>(`/ativos?busca=${encodeURIComponent(buscaAtivo)}`).then((r) => setAtivosAchados(r.itens.slice(0, 8))), 250);
+    return () => clearTimeout(t);
+  }, [buscaAtivo, ti]);
+
+  async function usarPeca(e: FormEvent) {
+    e.preventDefault();
+    if (!peca.itemId) return;
+    const ok = await executar(() => api(`/estoque/${peca.itemId}/movimentar`, { metodo: 'POST', corpo: { tipo: 'SAIDA', quantidade: Number(peca.quantidade), chamadoId: id } }));
+    if (ok) {
+      setPeca({ itemId: '', quantidade: '1' });
+      carregarPecas();
+      api<ItemEstoque[]>('/estoque').then(setItensEstoque).catch(() => {});
+    }
+  }
 
   useEffect(() => {
     if (!ti || buscaArtigo.trim().length < 2) return setArtigosEncontrados([]);
@@ -354,6 +390,82 @@ export default function Chamado() {
               </Linha>
             )}
           </Cartao>
+
+          {(c.ativo || (ti && !encerrado)) && (
+            <Cartao className="p-4">
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><Monitor size={13} /> Equipamento</p>
+              {c.ativo ? (
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-sm">
+                    {ti || dono ? (
+                      <Link to={`/patrimonio/${c.ativo.id}`} className="font-medium text-primaria hover:underline">{codigoAtivo(c.ativo.codigo)} {descricaoAtivo(c.ativo)}</Link>
+                    ) : (
+                      <p className="font-medium text-slate-800">{codigoAtivo(c.ativo.codigo)} {descricaoAtivo(c.ativo)}</p>
+                    )}
+                    <p className="text-xs text-slate-500">{[c.ativo.patrimonio && `Patr. ${c.ativo.patrimonio}`, c.ativo.numeroSerie && `S/N ${c.ativo.numeroSerie}`, c.ativo.hostname].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  {ti && !encerrado && (
+                    <button onClick={() => executar(() => api(`/chamados/${id}`, { metodo: 'PATCH', corpo: { ativoId: null } }))} className="text-slate-300 hover:text-red-500" aria-label="Desligar equipamento">
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="relative">
+                  <Entrada placeholder="Ligar equipamento (AT-12, série…)" value={buscaAtivo} onChange={(e) => setBuscaAtivo(e.target.value)} />
+                  {ativosAchados.length > 0 && (
+                    <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                      {ativosAchados.map((a) => (
+                        <li key={a.id}>
+                          <button
+                            className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                            onClick={async () => {
+                              await executar(() => api(`/chamados/${id}`, { metodo: 'PATCH', corpo: { ativoId: a.id } }));
+                              setBuscaAtivo('');
+                            }}
+                          >
+                            <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </Cartao>
+          )}
+
+          {ti && (pecas.length > 0 || !encerrado) && (
+            <Cartao className="p-4">
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><Package size={13} /> Peças usadas</p>
+              {pecas.length > 0 && (
+                <ul className="mb-3 space-y-1 text-sm">
+                  {pecas.map((p) => (
+                    <li key={p.id} className="flex justify-between gap-2">
+                      <Link to={`/estoque/${p.item.id}`} className="text-slate-800 hover:text-primaria">{Math.abs(p.quantidade)} {p.item.unidade} · {p.item.nome}</Link>
+                      <span className="text-xs text-slate-400">{p.usuario?.nome.split(' ')[0]}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!encerrado && (
+                <form onSubmit={usarPeca} className="space-y-2">
+                  <Selecao value={peca.itemId} onChange={(e) => setPeca({ ...peca, itemId: e.target.value })}>
+                    <option value="">Usar peça do estoque…</option>
+                    {itensEstoque.map((i) => (
+                      <option key={i.id} value={i.id} disabled={i.quantidade === 0}>{i.nome} ({i.quantidade} {i.unidade})</option>
+                    ))}
+                  </Selecao>
+                  {peca.itemId && (
+                    <div className="flex gap-2">
+                      <Entrada type="number" min={1} value={peca.quantidade} onChange={(e) => setPeca({ ...peca, quantidade: e.target.value })} className="w-20" />
+                      <Botao type="submit" className="flex-1">Dar baixa</Botao>
+                    </div>
+                  )}
+                </form>
+              )}
+            </Cartao>
+          )}
 
           {(c.artigos.length > 0 || ti) && (
             <Cartao className="p-4">

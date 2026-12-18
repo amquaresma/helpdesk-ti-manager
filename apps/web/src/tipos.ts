@@ -200,6 +200,8 @@ export interface Interacao {
 }
 
 export interface ChamadoDetalhe extends ChamadoResumo {
+  ativoId: string | null;
+  ativo: { id: string; codigo: number; tipo: string; marca: string | null; modelo: string | null; patrimonio: string | null; numeroSerie: string | null; hostname: string | null } | null;
   descricao: string;
   observacoes: string | null;
   tentouReiniciar: TentouReiniciar;
@@ -301,3 +303,136 @@ export interface EtapaTeste {
   ok: boolean;
   detalhe: string;
 }
+
+// =====================================================================
+// Fase 3 — Patrimônio, termos, licenças e estoque
+// =====================================================================
+
+export type StatusAtivo = 'EM_USO' | 'DISPONIVEL' | 'EM_MANUTENCAO' | 'EMPRESTADO' | 'DESCARTADO';
+
+export const STATUS_ATIVO: Record<StatusAtivo, { nome: string; classe: string }> = {
+  EM_USO: { nome: 'Em uso', classe: 'bg-emerald-100 text-emerald-800' },
+  DISPONIVEL: { nome: 'Disponível', classe: 'bg-sky-100 text-sky-800' },
+  EM_MANUTENCAO: { nome: 'Em manutenção', classe: 'bg-amber-100 text-amber-800' },
+  EMPRESTADO: { nome: 'Emprestado', classe: 'bg-violet-100 text-violet-800' },
+  DESCARTADO: { nome: 'Descartado', classe: 'bg-slate-100 text-slate-500' },
+};
+
+export const codigoAtivo = (n: number) => `AT-${String(n).padStart(5, '0')}`;
+
+export interface AtivoResumo {
+  id: string;
+  codigo: number;
+  patrimonio: string | null;
+  tipo: string;
+  marca: string | null;
+  modelo: string | null;
+  numeroSerie: string | null;
+  hostname: string | null;
+  status: StatusAtivo;
+  garantiaAte: string | null;
+  responsavel: Ref | null;
+  setor: (Ref & { unidade: { nome: string } }) | null;
+  sala: Ref | null;
+  cliente: Ref;
+}
+
+export interface HistoricoAtivo {
+  id: string;
+  tipo: 'CADASTRO' | 'EDICAO' | 'TRANSFERENCIA' | 'STATUS' | 'MANUTENCAO' | 'CHAMADO' | 'TERMO' | 'LICENCA';
+  texto: string;
+  criadoEm: string;
+  autor: Ref | null;
+  chamado: { id: string; numero: number } | null;
+}
+
+export interface TermoResumo {
+  id: string;
+  usuarioId: string;
+  aceitoEm: string | null;
+  canceladoEm: string | null;
+  criadoEm: string;
+  usuario?: Ref;
+  ativo?: { id: string; codigo: number; tipo: string; marca: string | null; modelo: string | null };
+}
+
+export interface Ativo extends AtivoResumo {
+  especificacoes: string | null;
+  observacoes: string | null;
+  fornecedor: string | null;
+  notaFiscal: string | null;
+  dataAquisicao: string | null;
+  valorAquisicao: string | null;
+  responsavelId: string | null;
+  setorId: string | null;
+  salaId: string | null;
+  clienteId: string;
+  criadoEm: string;
+  responsavel: (Ref & { email: string; cargo: string | null }) | null;
+  cliente: Ref & { principal: boolean };
+  historico: HistoricoAtivo[];
+  termos: TermoResumo[];
+  chamados: { id: string; numero: number; titulo: string; status: StatusChamado; criticidade: Criticidade; criadoEm: string }[];
+  licencas: { licenca: { id: string; nome: string; validade: string | null } }[];
+}
+
+export interface Termo extends TermoResumo {
+  conteudo: string;
+  aceiteIp: string | null;
+  usuario: Ref & { email: string };
+  geradoPor: { nome: string } | null;
+  ativo: { id: string; codigo: number; tipo: string; marca: string | null; modelo: string | null };
+}
+
+export interface Licenca {
+  id: string;
+  nome: string;
+  fabricante: string | null;
+  tipo: 'ASSINATURA' | 'PERPETUA';
+  quantidade: number;
+  validade: string | null;
+  fornecedor: string | null;
+  custo: string | null;
+  observacoes: string | null;
+  ativo: boolean;
+  temChave?: boolean;
+  emUso?: number;
+  ativos?: { ativo: { id: string; codigo: number; tipo: string; marca: string | null; modelo: string | null; hostname: string | null } }[];
+}
+
+export interface ItemEstoque {
+  id: string;
+  nome: string;
+  categoria: string | null;
+  unidade: string;
+  quantidade: number;
+  estoqueMinimo: number;
+  localizacao: string | null;
+  ativo: boolean;
+}
+
+export interface MovEstoque {
+  id: string;
+  tipo: 'ENTRADA' | 'SAIDA' | 'AJUSTE';
+  quantidade: number;
+  saldoApos: number;
+  motivo: string | null;
+  custoUnitario: string | null;
+  fornecedor: string | null;
+  notaFiscal: string | null;
+  criadoEm: string;
+  usuario: Ref | null;
+  retiradoPor: Ref | null;
+  chamado: { id: string; numero: number; titulo: string } | null;
+  ativo: { id: string; codigo: number; tipo: string } | null;
+}
+
+/** "Notebook Dell Latitude" */
+export const descricaoAtivo = (a: { tipo: string; marca: string | null; modelo: string | null }) =>
+  [a.tipo, a.marca, a.modelo].filter(Boolean).join(' ');
+
+/** 2027-12-31 → 31/12/2027 (sem fuso: é só uma data) */
+export const dataBr = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
+
+export const reais = (v: string | null) =>
+  v === null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });

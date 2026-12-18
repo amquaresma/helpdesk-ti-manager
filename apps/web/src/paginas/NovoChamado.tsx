@@ -1,12 +1,15 @@
-import { BookOpen, Lightbulb } from 'lucide-react';
+import { BookOpen, Lightbulb, Monitor, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, enviarArquivos } from '../api';
 import { SeletorArquivos } from '../componentes/anexos';
 import { Alerta, Botao, Cabecalho, Campo, Cartao, Entrada, Selecao } from '../componentes/ui';
 import { useSessao } from '../sessao';
 import {
+  AtivoResumo,
   Categoria,
+  codigoAtivo,
+  descricaoAtivo,
   ChamadoDetalhe,
   ClienteArvore,
   Criticidade,
@@ -25,6 +28,15 @@ export default function NovoChamado() {
   const navegar = useNavigate();
   const ti = !!usuario && EQUIPE_TI.includes(usuario.perfil);
   const msp = config?.modo === 'MSP';
+  const [params] = useSearchParams();
+
+  // Equipamento: vem da etiqueta QR / ficha (?ativo=...) ou é escolhido aqui
+  const [ativo, setAtivo] = useState<{ id: string; rotulo: string } | null>(
+    params.get('ativo') ? { id: params.get('ativo')!, rotulo: params.get('desc') ?? 'Equipamento selecionado' } : null,
+  );
+  const [meusEquipamentos, setMeusEquipamentos] = useState<AtivoResumo[]>([]);
+  const [buscaAtivo, setBuscaAtivo] = useState('');
+  const [achados, setAchados] = useState<AtivoResumo[]>([]);
 
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [arvore, setArvore] = useState<ClienteArvore[]>([]);
@@ -50,7 +62,14 @@ export default function NovoChamado() {
     api<Categoria[]>('/categorias').then(setCategorias);
     api<ClienteArvore[]>('/organizacao/arvore').then(setArvore);
     if (ti) api<Usuario[]>('/usuarios?ativo=true').then(setPessoas);
+    else api<{ itens: AtivoResumo[] }>('/ativos').then((r) => setMeusEquipamentos(r.itens)).catch(() => {});
   }, [ti]);
+
+  useEffect(() => {
+    if (!ti || buscaAtivo.trim().length < 2) return setAchados([]);
+    const t = setTimeout(() => api<{ itens: AtivoResumo[] }>(`/ativos?busca=${encodeURIComponent(buscaAtivo)}`).then((r) => setAchados(r.itens.slice(0, 8))), 250);
+    return () => clearTimeout(t);
+  }, [buscaAtivo, ti]);
 
   // Sugestões do armário digital enquanto a pessoa descreve o problema
   useEffect(() => {
@@ -94,6 +113,7 @@ export default function NovoChamado() {
           observacoes: form.observacoes || undefined,
           solicitanteId: form.solicitanteId || undefined,
           clienteId: form.clienteId || undefined,
+          ativoId: ativo?.id,
         },
       });
       let avisoAnexo = '';
@@ -139,6 +159,52 @@ export default function NovoChamado() {
             </div>
           )}
 
+          <div>
+            <span className="mb-1 flex items-center gap-1.5 text-sm font-medium text-slate-700"><Monitor size={15} /> Equipamento com problema (opcional)</span>
+            {ativo ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-primaria/30 bg-primaria/5 px-3 py-2 text-sm">
+                <span className="text-slate-800">{ativo.rotulo}</span>
+                <button type="button" onClick={() => setAtivo(null)} className="text-slate-400 hover:text-red-500" aria-label="Remover equipamento"><X size={15} /></button>
+              </div>
+            ) : ti ? (
+              <div className="relative">
+                <Entrada placeholder="Buscar por código (AT-12), patrimônio, série, hostname…" value={buscaAtivo} onChange={(e) => setBuscaAtivo(e.target.value)} />
+                {achados.length > 0 && (
+                  <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                    {achados.map((a) => (
+                      <li key={a.id}>
+                        <button
+                          type="button"
+                          className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                          onClick={() => {
+                            setAtivo({ id: a.id, rotulo: `${codigoAtivo(a.codigo)} ${descricaoAtivo(a)}${a.responsavel ? ` · ${a.responsavel.nome}` : ''}` });
+                            setBuscaAtivo('');
+                          }}
+                        >
+                          <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
+                          {a.responsavel && <span className="text-slate-400"> · {a.responsavel.nome}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : meusEquipamentos.length > 0 ? (
+              <Selecao
+                value=""
+                onChange={(e) => {
+                  const a = meusEquipamentos.find((x) => x.id === e.target.value);
+                  if (a) setAtivo({ id: a.id, rotulo: `${codigoAtivo(a.codigo)} ${descricaoAtivo(a)}` });
+                }}
+              >
+                <option value="">Escolha um dos seus equipamentos…</option>
+                {meusEquipamentos.map((a) => <option key={a.id} value={a.id}>{codigoAtivo(a.codigo)} {descricaoAtivo(a)}{a.patrimonio ? ` (patr. ${a.patrimonio})` : ''}</option>)}
+              </Selecao>
+            ) : (
+              <p className="text-xs text-slate-500">Nenhum equipamento sob sua responsabilidade. Se houver etiqueta QR no aparelho, escaneie para preencher.</p>
+            )}
+          </div>
+
           <Campo rotulo="Resumo do problema">
             <Entrada required minLength={5} maxLength={150} placeholder="Ex.: Impressora do RH não imprime" value={form.titulo} onChange={(e) => atualizar('titulo', e.target.value)} autoFocus />
           </Campo>
@@ -152,7 +218,7 @@ export default function NovoChamado() {
             </Campo>
             <Campo rotulo="Local do problema">
               <Selecao value={form.salaId} onChange={(e) => atualizar('salaId', e.target.value)}>
-                <option value="">{localPadrao ? `Meu local (${localPadrao})` : 'Não informado'}</option>
+                <option value="">{ativo ? 'Onde o equipamento está' : localPadrao ? `Meu local (${localPadrao})` : 'Não informado'}</option>
                 {salas.map((s) => <option key={s.id} value={s.id}>{s.rotulo}</option>)}
               </Selecao>
             </Campo>

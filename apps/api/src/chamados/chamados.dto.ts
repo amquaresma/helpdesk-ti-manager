@@ -53,6 +53,11 @@ export class CriarChamadoDto {
   @IsUUID()
   solicitanteId?: string;
 
+  /** Equipamento com problema (patrimônio). */
+  @IsOptional()
+  @IsUUID()
+  ativoId?: string;
+
   /** Modo MSP: cliente do chamado quando o solicitante é da equipe de TI. */
   @IsOptional()
   @IsUUID()
@@ -68,6 +73,11 @@ export class AtualizarChamadoDto {
   @ValidateIf((_, v) => v !== null)
   @IsUUID()
   categoriaId?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsUUID()
+  ativoId?: string | null;
 }
 
 export const STATUS_ALTERAVEIS = [

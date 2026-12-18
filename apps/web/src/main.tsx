@@ -4,6 +4,16 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './componentes/Layout';
 import './index.css';
 import Armario from './paginas/Armario';
+import Ativo from './paginas/Ativo';
+import AtivoForm from './paginas/AtivoForm';
+import Estoque from './paginas/Estoque';
+import EstoqueItem from './paginas/EstoqueItem';
+import Etiquetas from './paginas/Etiquetas';
+import Importar from './paginas/Importar';
+import LerQr from './paginas/LerQr';
+import Licencas from './paginas/Licencas';
+import Patrimonio from './paginas/Patrimonio';
+import TermoPagina from './paginas/TermoPagina';
 import Artigo from './paginas/Artigo';
 import Auditoria from './paginas/Auditoria';
 import Chamado from './paginas/Chamado';
@@ -47,6 +57,17 @@ function App() {
         <Route path="armario/novo" element={<EditarArtigo />} />
         <Route path="armario/:id" element={<Artigo />} />
         <Route path="armario/:id/editar" element={<EditarArtigo key="editar" />} />
+        <Route path="patrimonio" element={<Patrimonio />} />
+        <Route path="patrimonio/novo" element={<AtivoForm />} />
+        <Route path="patrimonio/importar" element={<Importar />} />
+        <Route path="patrimonio/etiquetas" element={<Etiquetas />} />
+        <Route path="patrimonio/:id" element={<Ativo />} />
+        <Route path="patrimonio/:id/editar" element={<AtivoForm key="editar" />} />
+        <Route path="p/:codigo" element={<LerQr />} />
+        <Route path="termos/:id" element={<TermoPagina />} />
+        <Route path="licencas" element={<Licencas />} />
+        <Route path="estoque" element={<Estoque />} />
+        <Route path="estoque/:id" element={<EstoqueItem />} />
         <Route path="configuracoes" element={<Configuracoes />} />
         <Route path="conta" element={<MinhaConta />} />
         <Route path="organizacao" element={<Organizacao />} />

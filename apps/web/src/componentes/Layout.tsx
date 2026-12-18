@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Boxes,
+  KeyRound,
   Briefcase,
   Building2,
   LayoutDashboard,
@@ -32,8 +33,9 @@ const MENU: ItemMenu[] = [
   { rotulo: 'Painel', para: '/', icone: LayoutDashboard },
   { rotulo: 'Chamados', para: '/chamados', icone: Ticket },
   { rotulo: 'Armário digital', para: '/armario', icone: BookOpen },
-  { rotulo: 'Patrimônio', icone: Monitor },
-  { rotulo: 'Estoque', icone: Boxes },
+  { rotulo: 'Patrimônio', para: '/patrimonio', icone: Monitor },
+  { rotulo: 'Estoque', para: '/estoque', icone: Boxes, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO'] },
+  { rotulo: 'Licenças', para: '/licencas', icone: KeyRound, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO'] },
   { rotulo: 'Chat', icone: MessagesSquare },
   { rotulo: 'Organização', para: '/organizacao', icone: Building2 },
   { rotulo: 'Usuários', para: '/usuarios', icone: Users, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO', 'GESTOR'] },
@@ -49,6 +51,9 @@ export default function Layout() {
 
   const itens = MENU.filter(
     (i) => (!i.perfis || i.perfis.includes(usuario.perfil)) && (!i.soMsp || config?.modo === 'MSP'),
+  ).map((i) =>
+    // Colaborador vê "Meus equipamentos" no lugar de "Patrimônio"
+    i.para === '/patrimonio' && usuario.perfil === 'COLABORADOR' ? { ...i, rotulo: 'Meus equipamentos' } : i,
   );
 
   async function mudarStatus(status: StatusDisponibilidade) {
@@ -59,7 +64,7 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen">
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 border-r border-slate-200 bg-white transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 border-r border-slate-200 bg-white transition-transform print:hidden lg:static lg:translate-x-0 ${
           menuAberto ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -100,7 +105,7 @@ export default function Layout() {
       {menuAberto && <div className="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" onClick={() => setMenuAberto(false)} />}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center gap-4 border-b border-slate-200 bg-white px-4 lg:px-8">
+        <header className="flex h-16 items-center gap-4 border-b border-slate-200 bg-white px-4 print:hidden lg:px-8">
           <button className="text-slate-500 lg:hidden" onClick={() => setMenuAberto(true)} aria-label="Abrir menu">
             <Menu size={20} />
           </button>
@@ -130,7 +135,7 @@ export default function Layout() {
             </button>
           </div>
         </header>
-        <main className="flex-1 p-4 lg:p-8">
+        <main className="flex-1 p-4 print:p-0 lg:p-8">
           <Outlet />
         </main>
       </div>

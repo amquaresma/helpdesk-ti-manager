@@ -1,6 +1,6 @@
 # Helpdesk TI Manager
 
-Plataforma **self-hosted** de gestão de TI: chamados, armário digital (base de conhecimento), patrimônio, estoque e chat interno. Cada organização instala a própria cópia, e os dados ficam na infraestrutura dela.
+Plataforma **self-hosted** de gestão de TI: chamados, armário digital (base de conhecimento), patrimônio, licenças, estoque e (em breve) chat interno. Cada organização instala a própria cópia, e os dados ficam na infraestrutura dela.
 
 Funciona em dois modos, escolhidos na instalação:
 
@@ -45,7 +45,7 @@ Para pular o assistente e já ter dados de exemplo: `npm run db:seed` (com o ban
 | `admin@demo.local` | Administrador |
 | `carlos@demo.local` | Gestor de TI |
 | `ana@demo.local` / `lucas@demo.local` | Técnicos |
-| `juliana@demo.local` | Gestora (RH) |
+| `juliana@demo.local` | Gestora (RH) — tem um notebook com termo para aceitar depois de uma transferência |
 | `joao@demo.local` | Colaborador |
 
 ## Rodando em produção
@@ -73,6 +73,8 @@ apps/
       categorias/         categorias de atendimento
       notificacoes/       avisos no sino (e por e-mail, se configurado)
       integracoes/        AD/LDAP, e-mail (SMTP) e parâmetros
+      patrimonio/         equipamentos, vida útil, termos, licenças, importação de planilha
+      estoque/            itens, entradas/saídas, peças usadas em chamados
       auth/               login e sessão
       clientes/           clientes (modo MSP)
       organizacao/        unidades, setores e salas
@@ -80,7 +82,7 @@ apps/
       auditoria/          registro de todas as ações
   web/
     src/
-      paginas/            Painel, Chamados, Armário digital, Configurações, Minha conta, Organização, Usuários, Clientes, Auditoria
+      paginas/            Painel, Chamados, Armário digital, Patrimônio, Licenças, Estoque, Configurações, Minha conta, Organização, Usuários, Clientes, Auditoria
       componentes/        Layout e componentes de UI
 ```
 
@@ -144,6 +146,25 @@ Com o e-mail ativo, cada aviso do sino também vai por e-mail, um por pessoa. Ca
 
 Em **Configurações → Atendimento**: chamado resolvido que o solicitante não confirma é fechado depois de N dias (padrão 3; 0 desliga). A verificação roda de hora em hora, e o botão "Executar agora" roda na hora.
 
+## Patrimônio
+
+- Cada equipamento ganha um **código interno** (`AT-00012`) e pode ter o número de patrimônio da organização, série, hostname, nota fiscal, valor e garantia.
+- **Vida útil:** cadastro, transferências ("de João · RH para Maria · TI"), mudanças de situação, edições, manutenções, peças trocadas, chamados, termos e licenças. Tudo fica registrado sozinho.
+- **Termo de responsabilidade:** ao entregar um equipamento, a TI gera o termo; a pessoa lê e aceita dentro do sistema (fica registrado data, hora e IP). Também pode ser impresso para assinatura. O texto modelo está em `apps/api/src/patrimonio/termo.ts`: ajuste com o jurídico/RH.
+- **Quem vê o quê:** a TI vê tudo, o gestor vê os equipamentos do seu cliente/organização e o colaborador vê "Meus equipamentos".
+- **Importação de planilha** (`.xlsx` ou `.csv`): as colunas são reconhecidas pelo nome (Patrimônio, Tipo, Responsável, Setor, Garantia…). Antes de gravar, o sistema mostra os erros linha a linha, e só importa quando não sobra nenhum erro. Há uma planilha modelo para baixar.
+- **Etiquetas QR (opcional):** a página *Etiquetas QR* imprime etiquetas para colar. O QR leva para `/p/AT-00012`: a TI e o responsável caem na ficha, e qualquer outra pessoa da organização cai em "abrir chamado" já com o equipamento. **Imprima as etiquetas acessando o sistema pelo endereço definitivo**, porque é ele que vai dentro do QR.
+
+## Licenças
+
+Quantidade, validade, fornecedor, custo e em quais máquinas cada licença está instalada. O sistema não deixa passar do total comprado. A chave fica criptografada; só administradores e gestores de TI podem vê-la, e cada visualização vai para a auditoria.
+
+## Estoque
+
+Itens com saldo, estoque mínimo e local. As entradas registram custo e nota fiscal; as saídas registram quem retirou; o ajuste de inventário fica só com a gestão e exige motivo. O saldo nunca fica negativo, mesmo com retiradas simultâneas. Quando um item cruza o mínimo, a gestão recebe um aviso.
+
+**No chamado**, o técnico usa *Usar peça do estoque*: o estoque dá baixa, o chamado registra a peça e o equipamento do chamado ganha a anotação na vida útil.
+
 ## Princípios
 
 - **Disponibilidade é informada pela própria pessoa**, nunca rastreada.
@@ -156,7 +177,7 @@ Em **Configurações → Atendimento**: chamado resolvido que o solicitante não
 - [x] **Fase 1 — Base**: instalação, modos interno/MSP, estrutura organizacional, usuários, perfis, disponibilidade, auditoria
 - [x] **Fase 2 — Núcleo**: chamados (filas, SLA, criticidade, anexos, avaliação), armário digital, notificações no sistema
 - [x] **Fase 2.1**: login via AD/LDAP, notificações por e-mail, fechamento automático de resolvidos, Minha conta
-- [ ] **Fase 3 — Recursos**: patrimônio, estoque integrado aos chamados, termo de responsabilidade, licenças e garantias, importação de planilhas. Etiqueta QR como página opcional, para quem quiser imprimir
+- [x] **Fase 3 — Recursos**: patrimônio com vida útil, termo de responsabilidade, licenças, estoque integrado aos chamados, garantias, importação de planilha, etiquetas QR (opcional)
 - [ ] **Fase 4 — Comunicação**: chat (canais, mensagens diretas, chat do chamado), comunicados com confirmação de leitura, incidente em massa
 - [ ] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
 

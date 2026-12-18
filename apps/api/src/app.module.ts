@@ -14,6 +14,8 @@ import { IntegracoesModule } from './integracoes/integracoes.module';
 import { NotificacoesModule } from './notificacoes/notificacoes.module';
 import { PerfisGuard } from './common/guards/perfis.guard';
 import { OrganizacaoModule } from './organizacao/organizacao.module';
+import { PatrimonioModule } from './patrimonio/patrimonio.module';
+import { EstoqueModule } from './estoque/estoque.module';
 import { DbModule } from './db/db.module';
 import { SetupModule } from './setup/setup.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
@@ -40,6 +42,9 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     CategoriasModule,
     ChamadosModule,
     ArtigosModule,
+    // Fase 3
+    PatrimonioModule,
+    EstoqueModule,
   ],
   providers: [
     // Toda rota exige login, exceto as marcadas com @Publico()

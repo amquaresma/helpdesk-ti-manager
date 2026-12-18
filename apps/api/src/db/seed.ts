@@ -11,7 +11,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
 
-const { artigos, artigoVersoes, categorias, chamados, clientes, configuracao, interacoes, salas, setores, unidades, usuarios } = schema;
+const { artigos, artigoVersoes, ativoHistorico, ativos, categorias, chamados, clientes, configuracao, estoqueMovimentacoes, interacoes, itensEstoque, licencaAtivos, licencas, salas, setores, unidades, usuarios } = schema;
 
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -115,6 +115,41 @@ async function main() {
         await tx.insert(artigoVersoes).values({ artigoId: a.id, versao: 1, titulo: a.titulo, conteudo: a.conteudo, autorId: autor.id });
       }
 
+      // ---------- Fase 3: patrimônio, estoque e licença ----------
+      const umAno = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
+      const em20dias = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10);
+      const equipamentos = await tx
+        .insert(ativos)
+        .values([
+          { tipo: 'Notebook', marca: 'Dell', modelo: 'Latitude 5440', patrimonio: 'PAT-0101', numeroSerie: 'DL5440-001', hostname: 'DEMO-RH-01', status: 'EM_USO', clienteId: cliente.id, responsavelId: pessoa('joao@demo.local').id, setorId: rh.id, salaId: salaRh.id, garantiaAte: umAno, valorAquisicao: '4599.90', dataAquisicao: '2025-03-10' },
+          { tipo: 'Notebook', marca: 'Lenovo', modelo: 'ThinkPad E14', patrimonio: 'PAT-0102', numeroSerie: 'LNE14-777', hostname: 'DEMO-RH-02', status: 'EM_USO', clienteId: cliente.id, responsavelId: pessoa('juliana@demo.local').id, setorId: rh.id, salaId: salaRh.id, garantiaAte: em20dias },
+          { tipo: 'Impressora', marca: 'HP', modelo: 'LaserJet M428', patrimonio: 'PAT-0150', numeroSerie: 'HPM428-55', status: 'EM_USO', clienteId: cliente.id, setorId: financeiro.id },
+          { tipo: 'Monitor', marca: 'LG', modelo: '24MK430', status: 'DISPONIVEL', clienteId: cliente.id, setorId: ti.id, salaId: salaTi.id },
+          { tipo: 'Switch', marca: 'TP-Link', modelo: 'TL-SG1024', hostname: 'SW-MATRIZ-01', status: 'EM_USO', clienteId: cliente.id, setorId: ti.id, salaId: salaTi.id },
+        ])
+        .returning();
+      for (const a of equipamentos) {
+        await tx.insert(ativoHistorico).values({ ativoId: a.id, tipo: 'CADASTRO', texto: 'Cadastrado (dados de demonstração)', autorId: pessoa('carlos@demo.local').id });
+      }
+      const impressora = equipamentos.find((a) => a.tipo === 'Impressora')!;
+
+      const [m365] = await tx.insert(licencas).values({ nome: 'Microsoft 365 Business Standard', fabricante: 'Microsoft', tipo: 'ASSINATURA', quantidade: 10, validade: umAno }).returning();
+      await tx.insert(licencaAtivos).values(equipamentos.filter((a) => a.tipo === 'Notebook').map((a) => ({ licencaId: m365.id, ativoId: a.id })));
+
+      const itens = await tx
+        .insert(itensEstoque)
+        .values([
+          { nome: 'SSD 480GB SATA', categoria: 'Armazenamento', quantidade: 4, estoqueMinimo: 2, localizacao: 'Armário 2, prateleira B' },
+          { nome: 'Mouse USB', categoria: 'Periféricos', quantidade: 12, estoqueMinimo: 5, localizacao: 'Armário 1' },
+          { nome: 'Teclado USB ABNT2', categoria: 'Periféricos', quantidade: 6, estoqueMinimo: 3, localizacao: 'Armário 1' },
+          { nome: 'Toner HP 58A', categoria: 'Suprimentos', quantidade: 1, estoqueMinimo: 3, localizacao: 'Armário 3' },
+          { nome: 'Cabo de rede Cat6 (2 m)', categoria: 'Rede', quantidade: 20, estoqueMinimo: 10, localizacao: 'Armário 2' },
+        ])
+        .returning();
+      for (const i of itens) {
+        await tx.insert(estoqueMovimentacoes).values({ itemId: i.id, tipo: 'ENTRADA', quantidade: i.quantidade, saldoApos: i.quantidade, motivo: 'Saldo inicial', usuarioId: pessoa('carlos@demo.local').id });
+      }
+
       const hora = 60 * 60 * 1000;
       const exemplos = [
         { titulo: 'Impressora do Financeiro não imprime', descricao: 'Fica com a luz laranja piscando desde cedo.', criticidade: 'ALTA' as const, categoriaId: cat('Impressoras'), solicitante: 'joao@demo.local', tecnico: 'ana@demo.local', status: 'EM_ATENDIMENTO' as const, horasAtras: 3, prazoH: 8 },
@@ -125,6 +160,7 @@ async function main() {
         const criadoEm = new Date(Date.now() - e.horasAtras * hora);
         const solicitante = pessoa(e.solicitante);
         const [c] = await tx.insert(chamados).values({
+          ativoId: e.titulo.startsWith('Impressora') ? impressora.id : null,
           titulo: e.titulo, descricao: e.descricao, criticidade: e.criticidade, status: e.status,
           categoriaId: e.categoriaId, tentouReiniciar: 'SIM', clienteId: cliente.id,
           solicitanteId: solicitante.id, abertoPorId: solicitante.id, setorId: solicitante.setorId, salaId: solicitante.salaId,

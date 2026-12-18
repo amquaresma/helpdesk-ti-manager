@@ -11,6 +11,8 @@ import { ClientesService } from '../clientes/clientes.service';
 import { ehEquipeTi, PERFIS_EQUIPE_TI, UsuarioAutenticado } from '../common/tipos';
 import { Db, ehViolacaoUnica, InjectDb, Tx } from '../db/db.module';
 import {
+  ativoHistorico,
+  ativos,
   artigos,
   categorias,
   chamadoArtigos,
@@ -191,6 +193,7 @@ export class ChamadosService {
         tecnico: { columns: { id: true, nome: true } },
         setor: { columns: { id: true, nome: true }, with: { unidade: { columns: { nome: true } } } },
         sala: { columns: { id: true, nome: true, andar: true } },
+        ativo: { columns: { id: true, codigo: true, tipo: true, marca: true, modelo: true, patrimonio: true, numeroSerie: true, hostname: true } },
         interacoes: {
           where: ti ? undefined : ne(interacoes.tipo, 'NOTA_INTERNA'),
           orderBy: asc(interacoes.criadoEm),
@@ -247,6 +250,12 @@ export class ChamadosService {
     }
 
     if (dto.categoriaId) await this.validarCategoria(dto.categoriaId);
+    const ativo = dto.ativoId ? await this.validarAtivo(dto.ativoId, clienteId, ti ? null : solicitante) : null;
+    // Sem sala informada, o problema está onde o equipamento está (ex.: impressora de outro andar)
+    if (!dto.salaId && ativo?.setorId) {
+      setorId = ativo.setorId;
+      salaId = ativo.salaId;
+    }
 
     const agora = new Date();
     const prazos = await this.sla.calcularPrazos(dto.criticidade, agora);
@@ -266,10 +275,20 @@ export class ChamadosService {
           abertoPorId: u.id,
           setorId,
           salaId,
+          ativoId: ativo?.id ?? null,
           ...prazos,
           criadoEm: agora,
         })
         .returning();
+      if (ativo) {
+        await tx.insert(ativoHistorico).values({
+          ativoId: ativo.id,
+          tipo: 'CHAMADO',
+          texto: `Chamado #${novo.numero} aberto: ${novo.titulo}`,
+          autorId: u.id,
+          chamadoId: novo.id,
+        });
+      }
       const quem = solicitante.id === u.id ? '' : ` em nome de ${solicitante.nome}`;
       await this.interagir(tx, novo.id, u.id, 'SISTEMA', `Chamado aberto${quem}`);
       return novo;
@@ -526,11 +545,26 @@ export class ChamadosService {
         : 'sem categoria';
       frases.push(`categoria para "${nome}"`);
     }
+    let novoAtivo: { id: string; codigo: number; tipo: string } | null = null;
+    if (dto.ativoId !== undefined && dto.ativoId !== chamado.ativoId) {
+      novoAtivo = dto.ativoId ? await this.validarAtivo(dto.ativoId, chamado.clienteId, null) : null;
+      mudancas.ativoId = dto.ativoId;
+      frases.push(novoAtivo ? `o equipamento para AT-${String(novoAtivo.codigo).padStart(5, '0')}` : 'o equipamento (removido)');
+    }
     if (frases.length === 0) return this.detalhar(id, u);
 
     await this.db.transaction(async (tx) => {
       await tx.update(chamados).set(mudancas).where(eq(chamados.id, id));
       await this.interagir(tx, id, u.id, 'SISTEMA', `${u.nome} alterou ${frases.join(' e ')}`);
+      if (novoAtivo) {
+        await tx.insert(ativoHistorico).values({
+          ativoId: novoAtivo.id,
+          tipo: 'CHAMADO',
+          texto: `Ligado ao chamado #${chamado.numero}: ${chamado.titulo}`,
+          autorId: u.id,
+          chamadoId: id,
+        });
+      }
     });
     await this.auditar(u.id, 'ATUALIZAR', chamado, `Alterou ${frases.join(' e ')} no chamado #${chamado.numero}`);
     return this.detalhar(id, u);
@@ -668,6 +702,18 @@ export class ChamadosService {
 
   private exigirTi(u: UsuarioAutenticado) {
     if (!ehEquipeTi(u.perfil)) throw new ForbiddenException('Ação exclusiva da equipe de TI');
+  }
+
+  /**
+   * Equipamento do chamado: precisa ser do mesmo cliente e não pode estar descartado.
+   * Qualquer pessoa da organização pode apontar um equipamento (ex.: escaneou o QR da
+   * impressora do corredor), mesmo que não seja dela.
+   */
+  private async validarAtivo(id: string, clienteId: string, _solicitante: unknown) {
+    const a = await this.db.query.ativos.findFirst({ where: eq(ativos.id, id) });
+    if (!a || a.clienteId !== clienteId) throw new BadRequestException('Equipamento inválido para este chamado');
+    if (a.status === 'DESCARTADO') throw new BadRequestException('Este equipamento foi descartado');
+    return a;
   }
 
   private async validarCategoria(id: string) {
