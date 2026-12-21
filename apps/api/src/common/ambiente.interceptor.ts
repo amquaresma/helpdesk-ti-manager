@@ -12,6 +12,7 @@ export class AmbienteInterceptor implements NestInterceptor {
   constructor(private readonly ctx: AmbienteContexto) {}
 
   intercept(execucao: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (execucao.getType() !== 'http') return next.handle();
     const usuario: UsuarioAutenticado | undefined = execucao.switchToHttp().getRequest().usuario;
     if (!usuario) return next.handle();
     return from(this.ctx.executar(usuario.ambienteId, () => lastValueFrom(next.handle(), { defaultValue: undefined })));

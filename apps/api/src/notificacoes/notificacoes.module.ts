@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { UsuarioAtual } from '../common/decorators';
 import { UsuarioAutenticado } from '../common/tipos';
 import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
+import { TempoReal } from '../tempo-real/tempo-real.service';
 import { notificacoes } from '../db/schema';
 import { EmailService } from '../integracoes/email.service';
 
@@ -18,6 +19,7 @@ export class NotificacoesService {
     @InjectDb() private readonly db: Db,
     private readonly email: EmailService,
     private readonly ctx: AmbienteContexto,
+    private readonly tempoReal: TempoReal,
   ) {}
 
   /** Envia a mesma notificação para várias pessoas (ignora repetidos e quem causou o evento). */
@@ -29,6 +31,8 @@ export class NotificacoesService {
     } catch (erro) {
       console.error('Falha ao criar notificação', erro);
     }
+    // Sino atualiza na hora
+    this.tempoReal.paraUsuarios(destinos, 'notificacao:nova', { titulo: n.titulo, link: n.link ?? null });
     // E-mail vai em segundo plano, e só se a operação for gravada: a tela não espera o servidor de e-mail
     this.ctx.emSegundoPlanoAposConfirmar(() => this.email.enviarNotificacao(destinos, n));
   }

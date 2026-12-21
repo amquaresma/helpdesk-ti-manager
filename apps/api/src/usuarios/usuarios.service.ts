@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { and, asc, eq, ilike, inArray, or, SQL } from 'drizzle-orm';
+import { incluirEmCanaisAutomaticos } from '../chat/canais-padrao';
+import { TempoReal } from '../tempo-real/tempo-real.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AuthService, COLUNAS_USUARIO_PUBLICO } from '../auth/auth.service';
 import { ClientesService } from '../clientes/clientes.service';
@@ -52,6 +54,7 @@ export class UsuariosService {
     private readonly clientes: ClientesService,
     private readonly org: OrganizacaoService,
     private readonly auditoria: AuditoriaService,
+    private readonly tempoReal: TempoReal,
   ) {}
 
   listar(
@@ -117,6 +120,7 @@ export class UsuariosService {
           ...vinculos,
         })
         .returning({ id: usuarios.id });
+      await incluirEmCanaisAutomaticos(this.db, novo.id);
 
       const { senha: _senha, ...semSenha } = dto;
       await this.auditoria.registrar({
@@ -175,6 +179,8 @@ export class UsuariosService {
           ...(dto.ativo === false && { status: 'OFFLINE' as const }),
         })
         .where(eq(usuarios.id, id));
+      // Desativado: perde a conexão em tempo real na hora (a API já recusa o token)
+      if (dto.ativo === false) this.tempoReal.desconectar(id);
       await this.auditoria.registrar({
         usuarioId: autor.id,
         acao: dto.ativo === false ? 'DESATIVAR' : 'ATUALIZAR',

@@ -1,5 +1,6 @@
-import { ArrowLeft, BookOpen, Lock, MapPin, Monitor, Package, RefreshCcw, Star, User, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Lock, MapPin, Monitor, Package, RefreshCcw, Siren, Star, User, X } from 'lucide-react';
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
+import { useEvento, useTempoReal } from '../tempoReal';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, enviarArquivos } from '../api';
 import { ListaAnexos, SeletorArquivos } from '../componentes/anexos';
@@ -21,6 +22,7 @@ import {
   MembroEquipe,
   NOMES_REINICIAR,
   STATUS_ABERTOS,
+  STATUS_INCIDENTE,
   STATUS_CHAMADO,
   StatusChamado,
 } from '../tipos';
@@ -82,11 +84,20 @@ export default function Chamado() {
     [id],
   );
 
+  // Ao vivo: qualquer mudança no chamado (comentário, status, peça…) recarrega a tela
+  const { socket, conectado } = useTempoReal();
   useEffect(() => {
     carregar();
-    const t = setInterval(carregar, 30_000);
-    return () => clearInterval(t);
   }, [carregar]);
+  useEffect(() => {
+    if (!socket || !conectado) return;
+    socket.emit('chamado:acompanhar', id);
+    carregar(); // pega o que mudou enquanto estava desconectado
+    return () => {
+      socket.emit('chamado:sair', id);
+    };
+  }, [socket, conectado, id, carregar]);
+  useEvento<{ id: string }>('chamado:atualizado', (d) => d?.id === id && carregar());
 
   useEffect(() => {
     api<{ fecharResolvidosAposDias: number }>('/integracoes/chamados').then((r) => setDiasFechamento(r.fecharResolvidosAposDias)).catch(() => {});
@@ -191,6 +202,21 @@ export default function Chamado() {
           Aberto por {c.solicitante.nome} {relativo(c.criadoEm)} · {dataHora(c.criadoEm)}
         </p>
       </div>
+
+      {c.incidente && (
+        <Link
+          to={`/incidentes/${c.incidente.id}`}
+          className="mb-4 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 hover:brightness-95"
+        >
+          <Siren size={18} className="shrink-0 text-red-600" />
+          <span className="flex-1">
+            Este chamado faz parte do incidente <span className="font-semibold">{c.incidente.titulo}</span> ({STATUS_INCIDENTE[c.incidente.status].nome.toLowerCase()}).
+            {c.incidente.status !== 'RESOLVIDO' && ' As atualizações aparecem aqui.'}
+          </span>
+          <span className="font-medium">Ver incidente</span>
+        </Link>
+      )}
+      {ti && !c.incidente && STATUS_ABERTOS.includes(c.status) && <LigarAIncidente chamadoId={c.id} aoLigar={carregar} />}
 
       {erro && <div className="mb-4"><Alerta>{erro}</Alerta></div>}
 
@@ -579,5 +605,36 @@ function ItemLinhaDoTempo({ i, anexos }: { i: Interacao; anexos: ReactNode }) {
       )}
       <div className="ml-3.5 mt-1">{anexos}</div>
     </li>
+  );
+}
+
+
+/** TI: problema que afeta mais gente? Liga o chamado a um incidente em andamento. */
+function LigarAIncidente({ chamadoId, aoLigar }: { chamadoId: string; aoLigar: () => void }) {
+  const [ativos, setAtivos] = useState<{ id: string; titulo: string }[]>([]);
+  const [escolhido, setEscolhido] = useState('');
+  useEffect(() => {
+    api<{ id: string; titulo: string }[]>('/incidentes/ativos').then(setAtivos).catch(() => {});
+  }, []);
+  if (!ativos.length) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+      <Siren size={16} className="text-slate-400" />
+      <span className="text-slate-600">É o mesmo problema de um incidente em andamento?</span>
+      <select value={escolhido} onChange={(e) => setEscolhido(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 py-1">
+        <option value="">Escolha o incidente…</option>
+        {ativos.map((i) => <option key={i.id} value={i.id}>{i.titulo}</option>)}
+      </select>
+      <button
+        disabled={!escolhido}
+        onClick={async () => {
+          await api(`/incidentes/${escolhido}/chamados`, { metodo: 'POST', corpo: { chamadoIds: [chamadoId] } });
+          aoLigar();
+        }}
+        className="rounded-md bg-primaria px-3 py-1 font-medium text-white disabled:opacity-40"
+      >
+        Ligar
+      </button>
+    </div>
   );
 }

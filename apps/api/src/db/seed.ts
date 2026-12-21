@@ -9,10 +9,11 @@ import * as bcrypt from 'bcryptjs';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import { criarCanaisPadrao, incluirEmCanaisAutomaticos } from '../chat/canais-padrao';
 import { CATEGORIAS_PADRAO, SLA_PADRAO } from './dados-padrao';
 import * as schema from './schema';
 
-const { artigos, artigoVersoes, ativoHistorico, ativos, categorias, chamados, clientes, ambientes, slaCriticidade, estoqueMovimentacoes, interacoes, itensEstoque, licencaAtivos, licencas, salas, setores, unidades, usuarios } = schema;
+const { artigos, artigoVersoes, ativoHistorico, ativos, categorias, chamados, clientes, ambientes, slaCriticidade, estoqueMovimentacoes, interacoes, itensEstoque, licencaAtivos, licencas, salas, setores, unidades, usuarios, conversas, mensagens, comunicados, comunicadoLeituras, incidentes, incidenteAtualizacoes } = schema;
 
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -81,6 +82,9 @@ async function main() {
         { ...base, nome: 'Juliana Costa', email: 'juliana@demo.local', perfil: 'GESTOR', cargo: 'Gerente de RH', status: 'DISPONIVEL', clienteId: cliente.id, setorId: rh.id, salaId: salaRh.id },
         { ...base, nome: 'João Silva', email: 'joao@demo.local', perfil: 'COLABORADOR', cargo: 'Analista de RH', status: 'DISPONIVEL', clienteId: cliente.id, setorId: rh.id, salaId: salaRh.id },
       ]).returning();
+      // Chat: #equipe-ti e #geral, com todo mundo dentro
+      await criarCanaisPadrao(tx, cliente.id);
+      for (const u of criados) await incluirEmCanaisAutomaticos(tx, u.id);
       const pessoa = (email: string) => criados.find((u) => u.email === email)!;
 
       // ---------- Fase 2: procedimentos e chamados de exemplo ----------
@@ -160,6 +164,7 @@ async function main() {
         { titulo: 'Sem acesso à pasta compartilhada do RH', descricao: 'Aparece "acesso negado" ao abrir a pasta RH na rede.', criticidade: 'MEDIA' as const, categoriaId: cat('Acessos'), solicitante: 'juliana@demo.local', tecnico: null, status: 'ABERTO' as const, horasAtras: 1, prazoH: 24 },
         { titulo: 'Internet caindo na filial', descricao: 'A conexão cai a cada 10 minutos na Recepção.', criticidade: 'CRITICA' as const, categoriaId: cat('Rede'), solicitante: 'juliana@demo.local', tecnico: null, status: 'ABERTO' as const, horasAtras: 5, prazoH: 4 },
       ];
+      let internetFilial: string | null = null;
       for (const e of exemplos) {
         const criadoEm = new Date(Date.now() - e.horasAtras * hora);
         const solicitante = pessoa(e.solicitante);
@@ -174,7 +179,44 @@ async function main() {
           criadoEm,
         }).returning();
         await tx.insert(interacoes).values({ chamadoId: c.id, autorId: solicitante.id, tipo: 'SISTEMA', texto: 'Chamado aberto', criadoEm });
+        if (e.titulo === 'Internet caindo na filial') internetFilial = c.id;
       }
+
+      // ---------- Fase 4: chat, comunicado e incidente de exemplo ----------
+      const canal = async (nome: string) => (await tx.query.conversas.findFirst({ where: eq(conversas.nome, nome) }))!.id;
+      const minutos = (m: number) => new Date(Date.now() - m * 60_000);
+      const [geral, equipeTi] = [await canal('geral'), await canal('equipe-ti')];
+      await tx.insert(mensagens).values([
+        { conversaId: geral, autorId: pessoa('carlos@demo.local').id, texto: 'Bom dia, pessoal! Lembrando que a troca de senhas é na sexta. Qualquer dúvida, é só chamar aqui.', criadoEm: minutos(180) },
+        { conversaId: geral, autorId: pessoa('juliana@demo.local').id, texto: 'Obrigada, Carlos! A internet da filial está bem instável hoje, já abri chamado.', criadoEm: minutos(170) },
+        { conversaId: equipeTi, autorId: pessoa('ana@demo.local').id, texto: 'Estou na impressora do Financeiro, deve ser o fusor.', criadoEm: minutos(60) },
+        { conversaId: equipeTi, autorId: pessoa('rafael@demo.local').id, texto: 'Chegando na filial agora para olhar o link.', criadoEm: minutos(20) },
+      ]);
+      await tx.update(conversas).set({ ultimaMensagemEm: minutos(170) }).where(eq(conversas.id, geral));
+      await tx.update(conversas).set({ ultimaMensagemEm: minutos(20) }).where(eq(conversas.id, equipeTi));
+
+      const [com] = await tx.insert(comunicados).values({
+        titulo: 'Troca obrigatória de senhas na sexta-feira',
+        conteudo: '## O que muda\n\nNa **sexta-feira** todas as senhas de rede vão expirar.\n\n- Ao ligar o computador, o sistema pede a senha nova\n- Mínimo de 10 caracteres, com letras e números\n- Não reutilize as últimas 5 senhas\n\nDúvidas: abra um chamado na categoria *Acessos e senhas*.',
+        importancia: 'IMPORTANTE', alcance: 'CLIENTE', clienteId: cliente.id, exigeConfirmacao: true, fixado: true,
+        autorId: pessoa('carlos@demo.local').id, publicadoEm: minutos(200),
+      }).returning();
+      await tx.insert(comunicadoLeituras).values(
+        criados.filter((u) => u.email !== 'carlos@demo.local').map((u) => ({
+          comunicadoId: com.id, usuarioId: u.id,
+          ...(u.perfil !== 'COLABORADOR' && u.perfil !== 'GESTOR' && { lidoEm: minutos(150), confirmadoEm: minutos(150) }),
+        })),
+      );
+
+      const [inc] = await tx.insert(incidentes).values({
+        titulo: 'Internet instável na filial', descricao: 'O link da filial está caindo a cada poucos minutos. Rafael está indo até lá.',
+        status: 'IDENTIFICADO', criticidade: 'ALTA', abertoPorId: pessoa('carlos@demo.local').id, criadoEm: minutos(120),
+      }).returning();
+      await tx.insert(incidenteAtualizacoes).values([
+        { incidenteId: inc.id, autorId: pessoa('carlos@demo.local').id, status: 'INVESTIGANDO', texto: inc.descricao, criadoEm: minutos(120) },
+        { incidenteId: inc.id, autorId: pessoa('rafael@demo.local').id, status: 'IDENTIFICADO', texto: 'Roteador da filial superaquecendo. Trocando por um reserva do estoque.', criadoEm: minutos(15) },
+      ]);
+      if (internetFilial) await tx.update(chamados).set({ incidenteId: inc.id }).where(eq(chamados.id, internetFilial));
     });
 
     console.log('Seed concluído. Login: admin@demo.local / senha1234');

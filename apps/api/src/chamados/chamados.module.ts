@@ -9,5 +9,6 @@ import { SlaService } from './sla.service';
   imports: [OrganizacaoModule],
   controllers: [ChamadosController],
   providers: [ChamadosService, SlaService, RotinasService],
+  exports: [ChamadosService],
 })
 export class ChamadosModule {}

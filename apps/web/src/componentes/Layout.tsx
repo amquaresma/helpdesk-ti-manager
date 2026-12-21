@@ -6,17 +6,21 @@ import {
   Building2,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   MessagesSquare,
+  Siren,
   Monitor,
   ScrollText,
   Settings,
   Ticket,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api';
+import { TempoRealProvider, useEvento } from '../tempoReal';
+import Avisos from './Avisos';
 import Notificacoes from './Notificacoes';
 import { useSessao } from '../sessao';
 import { EQUIPE_TI, NOMES_PERFIL, Perfil, STATUS, StatusDisponibilidade } from '../tipos';
@@ -36,7 +40,9 @@ const MENU: ItemMenu[] = [
   { rotulo: 'Patrimônio', para: '/patrimonio', icone: Monitor },
   { rotulo: 'Estoque', para: '/estoque', icone: Boxes, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO'] },
   { rotulo: 'Licenças', para: '/licencas', icone: KeyRound, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO'] },
-  { rotulo: 'Chat', icone: MessagesSquare },
+  { rotulo: 'Chat', para: '/chat', icone: MessagesSquare },
+  { rotulo: 'Comunicados', para: '/comunicados', icone: Megaphone },
+  { rotulo: 'Incidentes', para: '/incidentes', icone: Siren },
   { rotulo: 'Organização', para: '/organizacao', icone: Building2 },
   { rotulo: 'Usuários', para: '/usuarios', icone: Users, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO', 'GESTOR'] },
   { rotulo: 'Clientes', para: '/clientes', icone: Briefcase, perfis: ['ADMIN', 'GESTOR_TI'], soMsp: true },
@@ -44,9 +50,41 @@ const MENU: ItemMenu[] = [
   { rotulo: 'Auditoria', para: '/auditoria', icone: ScrollText, perfis: ['ADMIN'] },
 ];
 
+/** Mensagens de chat não lidas (selo do menu e título da aba). */
+function useNaoLidasChat() {
+  const [total, setTotal] = useState(0);
+  const local = useLocation();
+  const carregar = useCallback(() => {
+    api<{ total: number }>('/chat/nao-lidas').then((r) => setTotal(r.total)).catch(() => {});
+  }, []);
+  useEffect(carregar, [carregar, local.pathname]);
+  useEvento('chat:mensagem', carregar, true);
+  useEvento('chat:conversas', carregar);
+  useEffect(() => {
+    window.addEventListener('chat:lido', carregar);
+    return () => window.removeEventListener('chat:lido', carregar);
+  }, [carregar]);
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\) /, '');
+    document.title = total ? `(${total}) ${base}` : base;
+  }, [total]);
+  return total;
+}
+
 export default function Layout() {
+  return (
+    <TempoRealProvider>
+      <LayoutInterno />
+    </TempoRealProvider>
+  );
+}
+
+function LayoutInterno() {
   const { config, usuario, sair, recarregarUsuario } = useSessao();
   const [menuAberto, setMenuAberto] = useState(false);
+  const naoLidas = useNaoLidasChat();
+  // O chat ocupa a tela inteira (lista + conversa), sem rolar a página
+  const telaCheia = useLocation().pathname.startsWith('/chat');
   if (!usuario) return null;
 
   const itens = MENU.filter(
@@ -62,7 +100,7 @@ export default function Layout() {
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div className={`flex ${telaCheia ? 'h-dvh overflow-hidden' : 'min-h-screen'}`}>
       <aside
         className={`fixed inset-y-0 left-0 z-40 w-64 border-r border-slate-200 bg-white transition-transform print:hidden lg:static lg:translate-x-0 ${
           menuAberto ? 'translate-x-0' : '-translate-x-full'
@@ -92,6 +130,11 @@ export default function Layout() {
                 }
               >
                 <Icone size={18} /> {rotulo}
+                {para === '/chat' && naoLidas > 0 && (
+                  <span className="ml-auto rounded-full bg-primaria px-1.5 text-[11px] font-semibold text-white">
+                    {naoLidas > 99 ? '99+' : naoLidas}
+                  </span>
+                )}
               </NavLink>
             ) : (
               <div key={rotulo} className="flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400">
@@ -135,7 +178,8 @@ export default function Layout() {
             </button>
           </div>
         </header>
-        <main className="flex-1 p-4 print:p-0 lg:p-8">
+        <main className={telaCheia ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 p-4 print:p-0 lg:p-8'}>
+          <Avisos compacto={telaCheia} />
           <Outlet />
         </main>
       </div>

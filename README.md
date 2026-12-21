@@ -1,6 +1,6 @@
 # Helpdesk TI Manager
 
-Plataforma de gestão de TI: chamados, armário digital (base de conhecimento), patrimônio, licenças, estoque e (em breve) chat interno.
+Plataforma de gestão de TI: chamados, armário digital (base de conhecimento), patrimônio, licenças, estoque, chat interno, comunicados e incidentes em massa.
 
 **Dois jeitos de rodar, com o mesmo código:**
 
@@ -26,6 +26,7 @@ E como as pessoas entram: **e-mail e senha** (sempre) e, se quiser, **usuário d
 | API | NestJS 11 + TypeScript |
 | Banco | PostgreSQL 16 + Drizzle ORM |
 | Login | JWT local + Active Directory/LDAP (opcional) |
+| Tempo real | WebSocket (socket.io): chat, sino, chamado aberto e avisos atualizam sozinhos |
 | E-mail | SMTP (opcional) |
 | Arquivos | Disco do servidor ou storage S3 (Supabase Storage, AWS S3, R2, MinIO) |
 | Deploy | Docker Compose, ou qualquer hospedagem Node + Supabase |
@@ -218,6 +219,35 @@ Itens com saldo, estoque mínimo e local. As entradas registram custo e nota fis
 
 **No chamado**, o técnico usa *Usar peça do estoque*: o estoque dá baixa, o chamado registra a peça e o equipamento do chamado ganha a anotação na vida útil.
 
+## Chat
+
+Canais e conversas diretas, em tempo real, com arquivos, respostas, edição e "digitando…".
+
+- **#equipe-ti** (só a TI) e **#geral** (TI interna: todo mundo) já vêm criados, e quem é cadastrado (ou entra pelo AD) cai neles sozinho.
+- **Canais** são criados por gestores e pela TI. Público: aparece para todos do escopo, que entram com um clique. Privado: só quem for adicionado.
+- **Conversa direta** só com quem é da mesma organização (no MSP, do mesmo cliente) ou da equipe de TI.
+- **Privacidade**: canal privado e conversa direta não são lidos por ninguém de fora, nem pelo administrador do sistema. A auditoria registra criação de canal e entrada/saída de pessoas, **nunca o conteúdo das mensagens**.
+- Mensagem apagada some para todos, junto com os arquivos dela. Conversa silenciada não conta no selo do menu.
+
+## Comunicados
+
+Avisos oficiais com **confirmação de leitura**. Publicam: administrador e gestor de TI (para todos, a equipe de TI, uma organização, unidade ou setor) e gestor (só para a própria organização). Os destinatários são fixados na publicação, então o relatório de quem leu e quem confirmou é exato, e dá para **lembrar** quem falta. Comunicado que pede confirmação (ou urgente não lido) fica numa faixa no topo de todas as telas até a pessoa abrir/confirmar.
+
+## Incidentes em massa
+
+Para problemas que afetam muita gente ("internet caiu no prédio"):
+
+1. A TI abre o incidente e ele aparece numa **faixa no topo** para os afetados, e também na tela de abrir chamado.
+2. Quem é afetado clica em **"Isso me afeta"**: abre um chamado já ligado ao incidente (sem duplicar). A TI também liga chamados que já existiam.
+3. Cada **atualização** ("causa identificada", "monitorando") vai para o sino e para o histórico de todos os chamados ligados.
+4. **Resolver o incidente resolve todos os chamados ligados** de uma vez, com o texto da solução; cada solicitante confirma como de costume.
+
+## Tempo real
+
+O navegador fica conectado à API por WebSocket (`/api/socket.io`, mesmo login). Os avisos só saem **depois que a operação foi gravada** e só para quem pode ver. Desativar um usuário derruba a conexão dele na hora. Se a conexão cair, reconecta sozinho e as telas recarregam.
+
+Para rodar **mais de uma instância da API** (balanceador), é preciso o adaptador Redis do socket.io, ainda não incluído: com uma instância só, funciona como está. No nginx/proxy, o `/api/` precisa repassar o *upgrade* de WebSocket (o `nginx.conf` do projeto já faz).
+
 ## Princípios
 
 - **Disponibilidade é informada pela própria pessoa**, nunca rastreada.
@@ -232,7 +262,7 @@ Itens com saldo, estoque mínimo e local. As entradas registram custo e nota fis
 - [x] **Fase 2.1**: login via AD/LDAP, notificações por e-mail, fechamento automático de resolvidos, Minha conta
 - [x] **Fase 3 — Recursos**: patrimônio com vida útil, termo de responsabilidade, licenças, estoque integrado aos chamados, garantias, importação de planilha, etiquetas QR (opcional)
 - [x] **Ambientes**: modo nuvem com vários ambientes isolados por RLS, cadastro público, Supabase (banco + storage S3)
-- [ ] **Fase 4 — Comunicação**: chat (canais, mensagens diretas, chat do chamado), comunicados com confirmação de leitura, incidente em massa
+- [x] **Fase 4 — Comunicação**: chat em tempo real (canais, mensagens diretas, arquivos), comunicados com confirmação de leitura, incidente em massa, chamado e sino ao vivo
 - [ ] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
 
 ## Licença

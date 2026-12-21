@@ -9,6 +9,7 @@ export class PerfisGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(ctx: ExecutionContext): boolean {
+    if (ctx.getType() !== 'http') return true;
     const perfis = this.reflector.getAllAndOverride<Perfil[]>(CHAVE_PERFIS, [
       ctx.getHandler(),
       ctx.getClass(),

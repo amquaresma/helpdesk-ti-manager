@@ -194,6 +194,7 @@ export class ChamadosService {
         setor: { columns: { id: true, nome: true }, with: { unidade: { columns: { nome: true } } } },
         sala: { columns: { id: true, nome: true, andar: true } },
         ativo: { columns: { id: true, codigo: true, tipo: true, marca: true, modelo: true, patrimonio: true, numeroSerie: true, hostname: true } },
+        incidente: { columns: { id: true, titulo: true, status: true } },
         interacoes: {
           where: ti ? undefined : ne(interacoes.tipo, 'NOTA_INTERNA'),
           orderBy: asc(interacoes.criadoEm),

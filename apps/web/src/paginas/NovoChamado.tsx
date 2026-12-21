@@ -16,6 +16,8 @@ import {
   CRITICIDADES,
   EQUIPE_TI,
   NOMES_REINICIAR,
+  STATUS_INCIDENTE,
+  StatusIncidente,
   TentouReiniciar,
   Usuario,
 } from '../tipos';
@@ -136,6 +138,7 @@ export default function NovoChamado() {
   return (
     <>
       <Cabecalho titulo="Abrir chamado" descricao="Quanto mais detalhes, mais rápido a TI resolve." />
+      {!ti && <IncidentesConhecidos />}
       <form onSubmit={enviar} className="grid gap-6 lg:grid-cols-3">
         <Cartao className="space-y-5 p-6 lg:col-span-2">
           {ti && (
@@ -312,5 +315,40 @@ export default function NovoChamado() {
         </aside>
       </form>
     </>
+  );
+}
+
+/** Antes de abrir: talvez a TI já saiba do problema (incidente em andamento). */
+function IncidentesConhecidos() {
+  const navegar = useNavigate();
+  const [ativos, setAtivos] = useState<{ id: string; titulo: string; status: StatusIncidente }[]>([]);
+  useEffect(() => {
+    api<typeof ativos>('/incidentes/ativos').then(setAtivos).catch(() => {});
+  }, []);
+  if (!ativos.length) return null;
+  return (
+    <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4">
+      <p className="text-sm font-medium text-red-900">A TI já está cuidando destes problemas. É um deles?</p>
+      <ul className="mt-2 space-y-2">
+        {ativos.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="min-w-0 flex-1 text-red-900">
+              {i.titulo} <span className="text-xs text-red-700">({STATUS_INCIDENTE[i.status].nome.toLowerCase()})</span>
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                const r = await api<{ id: string }>(`/incidentes/${i.id}/me-afeta`, { metodo: 'POST' });
+                navegar(`/chamados/${r.id}`);
+              }}
+              className="rounded-md bg-red-600 px-3 py-1 font-medium text-white hover:bg-red-700"
+            >
+              Sim, isso me afeta
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-red-800">Se for outra coisa, continue abaixo.</p>
+    </div>
   );
 }

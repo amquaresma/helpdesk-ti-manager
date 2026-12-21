@@ -14,6 +14,7 @@ import { ParametrosService } from '../integracoes/parametros.service';
 import { modoAmbientes } from '../db/contexto';
 import { AmbienteContexto, Db, ehViolacaoUnica, InjectDb } from '../db/db.module';
 import { ambientes, categorias, clientes, ModoOperacao, slaCriticidade, usuarios } from '../db/schema';
+import { criarCanaisPadrao, incluirEmCanaisAutomaticos } from '../chat/canais-padrao';
 import { CATEGORIAS_PADRAO, SLA_PADRAO } from '../db/dados-padrao';
 import { AtualizarConfiguracaoDto, ConcluirSetupDto } from './setup.dto';
 
@@ -155,7 +156,9 @@ export class SetupService {
       return await this.ctx.executar(ambienteId, async () => {
         await this.db.insert(slaCriticidade).values(SLA_PADRAO);
         await this.db.insert(categorias).values(CATEGORIAS_PADRAO);
-        if (dto.modo === 'INTERNO') await this.db.insert(clientes).values({ nome, principal: true });
+        const [principal] =
+          dto.modo === 'INTERNO' ? await this.db.insert(clientes).values({ nome, principal: true }).returning({ id: clientes.id }) : [];
+        await criarCanaisPadrao(this.db, principal?.id ?? null);
 
         const [admin] = await this.db
           .insert(usuarios)
@@ -168,6 +171,7 @@ export class SetupService {
             statusAtualizadoEm: new Date(),
           })
           .returning({ id: usuarios.id });
+        await incluirEmCanaisAutomaticos(this.db, admin.id);
 
         await this.auditoria.registrar({
           usuarioId: admin.id,

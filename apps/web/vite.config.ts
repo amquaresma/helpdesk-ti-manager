@@ -8,6 +8,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     // Em dev, o front chama /api e o Vite repassa para a API (funciona no Codespaces sem CORS)
-    proxy: { '/api': 'http://localhost:3000' },
+    // ws: o chat e os avisos em tempo real passam por /api/socket.io
+    proxy: { '/api': { target: 'http://localhost:3000', ws: true } },
   },
 });

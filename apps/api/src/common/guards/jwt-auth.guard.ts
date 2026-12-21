@@ -17,6 +17,8 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    // WebSocket autentica no aperto de mão (TempoRealGateway)
+    if (ctx.getType() !== 'http') return true;
     const publico = this.reflector.getAllAndOverride<boolean>(CHAVE_PUBLICO, [
       ctx.getHandler(),
       ctx.getClass(),

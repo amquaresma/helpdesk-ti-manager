@@ -310,6 +310,8 @@ export const chamados = pgTable(
     salaId: uuid('sala_id').references(() => salas.id, { onDelete: 'set null' }),
     // Equipamento com problema (Fase 3). Função para evitar referência antes da declaração.
     ativoId: uuid('ativo_id').references((): AnyPgColumn => ativos.id, { onDelete: 'set null' }),
+    // Fase 4: chamado ligado a um incidente em massa ("internet caiu no prédio")
+    incidenteId: uuid('incidente_id').references((): AnyPgColumn => incidentes.id, { onDelete: 'set null' }),
 
     // SLA
     prazoResposta: timestamp('prazo_resposta', { withTimezone: true }).notNull(),
@@ -425,6 +427,7 @@ export const anexos = pgTable(
     chamadoId: uuid('chamado_id').references(() => chamados.id, { onDelete: 'cascade' }),
     interacaoId: uuid('interacao_id').references(() => interacoes.id, { onDelete: 'set null' }),
     artigoId: uuid('artigo_id').references(() => artigos.id, { onDelete: 'cascade' }),
+    mensagemId: uuid('mensagem_id').references((): AnyPgColumn => mensagens.id, { onDelete: 'cascade' }),
     nomeOriginal: text('nome_original').notNull(),
     mimeType: text('mime_type').notNull(),
     tamanho: integer('tamanho').notNull(),
@@ -668,6 +671,179 @@ export const estoqueMovimentacoes = pgTable(
 );
 
 
+// =====================================================================
+// FASE 4 — Comunicação: chat, comunicados e incidente em massa
+// =====================================================================
+
+export const tipoConversa = pgEnum('tipo_conversa', ['CANAL', 'DIRETA']);
+
+/**
+ * Canal (#geral, #equipe-ti) ou conversa direta entre duas pessoas.
+ * Canal com clienteId = null é só da equipe de TI; com clienteId, é daquele cliente
+ * (no modo TI interna, o cliente principal = a organização toda).
+ */
+export const conversas = pgTable(
+  'conversas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    tipo: tipoConversa('tipo').notNull(),
+    nome: text('nome'),
+    descricao: text('descricao'),
+    privado: boolean('privado').notNull().default(false),
+    clienteId: uuid('cliente_id').references(() => clientes.id, { onDelete: 'cascade' }),
+    /** Pessoas novas do mesmo escopo entram sozinhas (ex.: #geral) */
+    entradaAutomatica: boolean('entrada_automatica').notNull().default(false),
+    /** Conversa direta: "idMenor:idMaior", para não duplicar */
+    chaveDireta: text('chave_direta'),
+    criadoPorId: uuid('criado_por_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    arquivado: boolean('arquivado').notNull().default(false),
+    ultimaMensagemEm: timestamp('ultima_mensagem_em', { withTimezone: true }),
+    ...datas,
+  },
+  (t) => [
+    index('conversas_ambiente_idx').on(t.ambienteId),
+    uniqueIndex('conversas_direta_uq').on(t.ambienteId, t.chaveDireta),
+    uniqueIndex('conversas_canal_nome_uq')
+      .on(t.ambienteId, sql`coalesce(${t.clienteId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${t.nome})`)
+      .where(sql`${t.tipo} = 'CANAL'`),
+  ],
+);
+
+export const conversaMembros = pgTable(
+  'conversa_membros',
+  {
+    ...doAmbiente(),
+    conversaId: uuid('conversa_id')
+      .notNull()
+      .references(() => conversas.id, { onDelete: 'cascade' }),
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuarios.id, { onDelete: 'cascade' }),
+    /** Canal: pode editar, adicionar e remover pessoas */
+    administrador: boolean('administrador').notNull().default(false),
+    lidoAte: timestamp('lido_ate', { withTimezone: true }),
+    silenciada: boolean('silenciada').notNull().default(false),
+    entrouEm: timestamp('entrou_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversaId, t.usuarioId] }),
+    index('conversa_membros_usuario_idx').on(t.usuarioId),
+  ],
+);
+
+export const mensagens = pgTable(
+  'mensagens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    conversaId: uuid('conversa_id')
+      .notNull()
+      .references(() => conversas.id, { onDelete: 'cascade' }),
+    /** null = mensagem do sistema ("Ana entrou no canal") */
+    autorId: uuid('autor_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    texto: text('texto').notNull(),
+    respostaAId: uuid('resposta_a_id').references((): AnyPgColumn => mensagens.id, { onDelete: 'set null' }),
+    editadaEm: timestamp('editada_em', { withTimezone: true }),
+    apagadaEm: timestamp('apagada_em', { withTimezone: true }),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('mensagens_ambiente_idx').on(t.ambienteId),
+    index('mensagens_conversa_idx').on(t.conversaId, t.criadoEm),
+  ],
+);
+
+export const alcanceComunicado = pgEnum('alcance_comunicado', ['TODOS', 'EQUIPE_TI', 'CLIENTE', 'UNIDADE', 'SETOR']);
+export const importanciaComunicado = pgEnum('importancia_comunicado', ['NORMAL', 'IMPORTANTE', 'URGENTE']);
+
+/**
+ * Aviso oficial ("troca de senhas na sexta", "nova política de uso").
+ * Os destinatários são fixados na publicação (uma linha em comunicado_leituras para cada um),
+ * então o relatório de quem leu/confirmou é exato.
+ */
+export const comunicados = pgTable(
+  'comunicados',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    titulo: text('titulo').notNull(),
+    conteudo: text('conteudo').notNull(), // markdown
+    importancia: importanciaComunicado('importancia').notNull().default('NORMAL'),
+    alcance: alcanceComunicado('alcance').notNull(),
+    clienteId: uuid('cliente_id').references(() => clientes.id, { onDelete: 'cascade' }),
+    unidadeId: uuid('unidade_id').references(() => unidades.id, { onDelete: 'set null' }),
+    setorId: uuid('setor_id').references(() => setores.id, { onDelete: 'set null' }),
+    exigeConfirmacao: boolean('exige_confirmacao').notNull().default(false),
+    fixado: boolean('fixado').notNull().default(false),
+    autorId: uuid('autor_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    publicadoEm: timestamp('publicado_em', { withTimezone: true }).notNull().defaultNow(),
+    expiraEm: timestamp('expira_em', { withTimezone: true }),
+    canceladoEm: timestamp('cancelado_em', { withTimezone: true }),
+    ...datas,
+  },
+  (t) => [index('comunicados_ambiente_idx').on(t.ambienteId), index('comunicados_publicado_idx').on(t.publicadoEm)],
+);
+
+export const comunicadoLeituras = pgTable(
+  'comunicado_leituras',
+  {
+    ...doAmbiente(),
+    comunicadoId: uuid('comunicado_id')
+      .notNull()
+      .references(() => comunicados.id, { onDelete: 'cascade' }),
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuarios.id, { onDelete: 'cascade' }),
+    lidoEm: timestamp('lido_em', { withTimezone: true }),
+    confirmadoEm: timestamp('confirmado_em', { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.comunicadoId, t.usuarioId] }),
+    index('comunicado_leituras_usuario_idx').on(t.usuarioId),
+  ],
+);
+
+export const statusIncidente = pgEnum('status_incidente', ['INVESTIGANDO', 'IDENTIFICADO', 'MONITORANDO', 'RESOLVIDO']);
+
+/**
+ * Problema que afeta muita gente de uma vez. Aparece em aviso para os afetados
+ * (menos chamados repetidos), junta os chamados sobre ele e resolve todos de uma vez.
+ */
+export const incidentes = pgTable(
+  'incidentes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    titulo: text('titulo').notNull(),
+    descricao: text('descricao').notNull(),
+    status: statusIncidente('status').notNull().default('INVESTIGANDO'),
+    criticidade: criticidade('criticidade').notNull().default('ALTA'),
+    /** null = a organização toda / todos os clientes */
+    clienteId: uuid('cliente_id').references(() => clientes.id, { onDelete: 'cascade' }),
+    abertoPorId: uuid('aberto_por_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    resolvidoEm: timestamp('resolvido_em', { withTimezone: true }),
+    ...datas,
+  },
+  (t) => [index('incidentes_ambiente_idx').on(t.ambienteId), index('incidentes_status_idx').on(t.status)],
+);
+
+export const incidenteAtualizacoes = pgTable(
+  'incidente_atualizacoes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    incidenteId: uuid('incidente_id')
+      .notNull()
+      .references(() => incidentes.id, { onDelete: 'cascade' }),
+    autorId: uuid('autor_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    status: statusIncidente('status').notNull(),
+    texto: text('texto').notNull(),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('incidente_atualizacoes_incidente_idx').on(t.incidenteId, t.criadoEm)],
+);
+
 // ---------- Isolamento entre ambientes (Row Level Security) ----------
 // A migration 0005 cria estas políticas e liga FORCE ROW LEVEL SECURITY.
 // Tabela nova com ambiente_id precisa entrar aqui e ter RLS ligado na migration dela.
@@ -717,6 +893,13 @@ export const rls_licencaAtivos = isolamento(licencaAtivos);
 export const rls_itensEstoque = isolamento(itensEstoque);
 export const rls_estoqueMovimentacoes = isolamento(estoqueMovimentacoes);
 export const rls_contadores = isolamento(contadores);
+export const rls_conversas = isolamento(conversas);
+export const rls_conversaMembros = isolamento(conversaMembros);
+export const rls_mensagens = isolamento(mensagens);
+export const rls_comunicados = isolamento(comunicados);
+export const rls_comunicadoLeituras = isolamento(comunicadoLeituras);
+export const rls_incidentes = isolamento(incidentes);
+export const rls_incidenteAtualizacoes = isolamento(incidenteAtualizacoes);
 
 // ---------- Relações (usadas pelas consultas db.query.*) ----------
 
@@ -770,6 +953,7 @@ export const chamadosRelations = relations(chamados, ({ one, many }) => ({
   artigos: many(chamadoArtigos),
   ativo: one(ativos, { fields: [chamados.ativoId], references: [ativos.id] }),
   pecas: many(estoqueMovimentacoes),
+  incidente: one(incidentes, { fields: [chamados.incidenteId], references: [incidentes.id] }),
 }));
 
 export const interacoesRelations = relations(interacoes, ({ one, many }) => ({
@@ -782,6 +966,7 @@ export const anexosRelations = relations(anexos, ({ one }) => ({
   chamado: one(chamados, { fields: [anexos.chamadoId], references: [chamados.id] }),
   interacao: one(interacoes, { fields: [anexos.interacaoId], references: [interacoes.id] }),
   artigo: one(artigos, { fields: [anexos.artigoId], references: [artigos.id] }),
+  mensagem: one(mensagens, { fields: [anexos.mensagemId], references: [mensagens.id] }),
 }));
 
 export const artigosRelations = relations(artigos, ({ one, many }) => ({
@@ -855,4 +1040,50 @@ export const estoqueMovimentacoesRelations = relations(estoqueMovimentacoes, ({ 
   ativo: one(ativos, { fields: [estoqueMovimentacoes.ativoId], references: [ativos.id] }),
   usuario: one(usuarios, { fields: [estoqueMovimentacoes.usuarioId], references: [usuarios.id], relationName: 'movUsuario' }),
   retiradoPor: one(usuarios, { fields: [estoqueMovimentacoes.retiradoPorId], references: [usuarios.id], relationName: 'movRetirada' }),
+}));
+
+// ---------- Relações da Fase 4 ----------
+
+export const conversasRelations = relations(conversas, ({ one, many }) => ({
+  cliente: one(clientes, { fields: [conversas.clienteId], references: [clientes.id] }),
+  membros: many(conversaMembros),
+  mensagens: many(mensagens),
+}));
+
+export const conversaMembrosRelations = relations(conversaMembros, ({ one }) => ({
+  conversa: one(conversas, { fields: [conversaMembros.conversaId], references: [conversas.id] }),
+  usuario: one(usuarios, { fields: [conversaMembros.usuarioId], references: [usuarios.id] }),
+}));
+
+export const mensagensRelations = relations(mensagens, ({ one, many }) => ({
+  conversa: one(conversas, { fields: [mensagens.conversaId], references: [conversas.id] }),
+  autor: one(usuarios, { fields: [mensagens.autorId], references: [usuarios.id] }),
+  respostaA: one(mensagens, { fields: [mensagens.respostaAId], references: [mensagens.id], relationName: 'resposta' }),
+  respostas: many(mensagens, { relationName: 'resposta' }),
+  anexos: many(anexos),
+}));
+
+export const comunicadosRelations = relations(comunicados, ({ one, many }) => ({
+  autor: one(usuarios, { fields: [comunicados.autorId], references: [usuarios.id] }),
+  cliente: one(clientes, { fields: [comunicados.clienteId], references: [clientes.id] }),
+  unidade: one(unidades, { fields: [comunicados.unidadeId], references: [unidades.id] }),
+  setor: one(setores, { fields: [comunicados.setorId], references: [setores.id] }),
+  leituras: many(comunicadoLeituras),
+}));
+
+export const comunicadoLeiturasRelations = relations(comunicadoLeituras, ({ one }) => ({
+  comunicado: one(comunicados, { fields: [comunicadoLeituras.comunicadoId], references: [comunicados.id] }),
+  usuario: one(usuarios, { fields: [comunicadoLeituras.usuarioId], references: [usuarios.id] }),
+}));
+
+export const incidentesRelations = relations(incidentes, ({ one, many }) => ({
+  cliente: one(clientes, { fields: [incidentes.clienteId], references: [clientes.id] }),
+  abertoPor: one(usuarios, { fields: [incidentes.abertoPorId], references: [usuarios.id] }),
+  atualizacoes: many(incidenteAtualizacoes),
+  chamados: many(chamados),
+}));
+
+export const incidenteAtualizacoesRelations = relations(incidenteAtualizacoes, ({ one }) => ({
+  incidente: one(incidentes, { fields: [incidenteAtualizacoes.incidenteId], references: [incidentes.id] }),
+  autor: one(usuarios, { fields: [incidenteAtualizacoes.autorId], references: [usuarios.id] }),
 }));

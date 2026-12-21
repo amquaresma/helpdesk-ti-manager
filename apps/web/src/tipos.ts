@@ -207,6 +207,7 @@ export interface Interacao {
 
 export interface ChamadoDetalhe extends ChamadoResumo {
   ativoId: string | null;
+  incidente: { id: string; titulo: string; status: 'INVESTIGANDO' | 'IDENTIFICADO' | 'MONITORANDO' | 'RESOLVIDO' } | null;
   ativo: { id: string; codigo: number; tipo: string; marca: string | null; modelo: string | null; patrimonio: string | null; numeroSerie: string | null; hostname: string | null } | null;
   descricao: string;
   observacoes: string | null;
@@ -442,3 +443,85 @@ export const dataBr = (iso: string | null) => (iso ? iso.slice(0, 10).split('-')
 
 export const reais = (v: string | null) =>
   v === null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+// ---------- Fase 4: comunicação ----------
+
+export interface PessoaChat {
+  id: string;
+  nome: string;
+  email?: string;
+  perfil?: Perfil;
+  cargo: string | null;
+  status: StatusDisponibilidade;
+  cliente?: string | null;
+}
+
+export interface Conversa {
+  id: string;
+  tipo: 'CANAL' | 'DIRETA';
+  nome: string | null;
+  descricao: string | null;
+  privado: boolean;
+  clienteId: string | null;
+  arquivado: boolean;
+  ultimaMensagemEm: string | null;
+  criadoEm: string;
+  participando: boolean;
+  souAdministrador: boolean;
+  silenciada: boolean;
+  naoLidas?: number;
+  totalMembros?: number;
+  ultimaMensagem?: { texto: string; autorNome: string | null; criadoEm: string } | null;
+  outro: { id: string; nome: string; status: StatusDisponibilidade; cargo: string | null } | null;
+}
+
+export interface AnexoMensagem {
+  id: string;
+  nomeOriginal: string;
+  mimeType: string;
+  tamanho: number;
+}
+
+export interface Mensagem {
+  id: string;
+  conversaId: string;
+  texto: string;
+  autor: { id: string; nome: string } | null;
+  sistema: boolean;
+  respostaA: { id: string; autorNome: string | null; texto: string } | null;
+  anexos: AnexoMensagem[];
+  editadaEm: string | null;
+  apagadaEm: string | null;
+  criadoEm: string;
+}
+
+export type Importancia = 'NORMAL' | 'IMPORTANTE' | 'URGENTE';
+export type AlcanceComunicado = 'TODOS' | 'EQUIPE_TI' | 'CLIENTE' | 'UNIDADE' | 'SETOR';
+
+export interface ComunicadoResumo {
+  id: string;
+  titulo: string;
+  importancia: Importancia;
+  alcance: AlcanceComunicado;
+  exigeConfirmacao: boolean;
+  fixado: boolean;
+  publicadoEm: string;
+  expiraEm: string | null;
+  expirado: boolean;
+  cancelado: boolean;
+  autorNome: string | null;
+  lidoEm?: string | null;
+  confirmadoEm?: string | null;
+  total?: number;
+  lidos?: number;
+  confirmados?: number;
+}
+
+export type StatusIncidente = 'INVESTIGANDO' | 'IDENTIFICADO' | 'MONITORANDO' | 'RESOLVIDO';
+
+export const STATUS_INCIDENTE: Record<StatusIncidente, { nome: string; cor: string }> = {
+  INVESTIGANDO: { nome: 'Investigando', cor: 'bg-red-100 text-red-700' },
+  IDENTIFICADO: { nome: 'Causa identificada', cor: 'bg-amber-100 text-amber-800' },
+  MONITORANDO: { nome: 'Monitorando', cor: 'bg-blue-100 text-blue-700' },
+  RESOLVIDO: { nome: 'Resolvido', cor: 'bg-emerald-100 text-emerald-700' },
+};

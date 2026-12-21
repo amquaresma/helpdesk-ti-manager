@@ -17,7 +17,12 @@ import { PerfisGuard } from './common/guards/perfis.guard';
 import { OrganizacaoModule } from './organizacao/organizacao.module';
 import { PatrimonioModule } from './patrimonio/patrimonio.module';
 import { EstoqueModule } from './estoque/estoque.module';
+import { ChatModule } from './chat/chat.module';
+import { ComunicadosModule } from './comunicados/comunicados.module';
+import { IncidentesModule } from './incidentes/incidentes.module';
 import { DbModule } from './db/db.module';
+import { TempoRealGatewayModule } from './tempo-real/tempo-real.gateway';
+import { TempoRealModule } from './tempo-real/tempo-real.service';
 import { SetupModule } from './setup/setup.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 
@@ -30,6 +35,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
       signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN ?? '8h') as `${number}h` },
     }),
     DbModule,
+    TempoRealModule,
     IntegracoesModule,
     AuditoriaModule,
     SetupModule,
@@ -46,6 +52,11 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     // Fase 3
     PatrimonioModule,
     EstoqueModule,
+    // Fase 4
+    ChatModule,
+    ComunicadosModule,
+    IncidentesModule,
+    TempoRealGatewayModule,
   ],
   providers: [
     // Toda rota exige login, exceto as marcadas com @Publico()

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Notificacao } from '../tipos';
+import { useEvento } from '../tempoReal';
 import { relativo } from './chamados';
 
 export default function Notificacoes() {
@@ -15,9 +16,11 @@ export default function Notificacoes() {
 
   useEffect(() => {
     carregar();
-    const t = setInterval(carregar, 30_000); // vira WebSocket na fase do chat
+    // O aviso chega na hora pelo tempo real; a consulta periódica é só uma rede de segurança
+    const t = setInterval(carregar, 120_000);
     return () => clearInterval(t);
   }, [carregar]);
+  useEvento('notificacao:nova', carregar, true);
 
   // fecha ao clicar fora
   useEffect(() => {

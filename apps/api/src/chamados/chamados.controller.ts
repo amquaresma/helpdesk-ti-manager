@@ -15,6 +15,7 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { LIMITE_ARQUIVO, MAX_ARQUIVOS } from '../anexos/anexos.module';
+import { ChamadoAoVivoInterceptor } from './chamado-ao-vivo.interceptor';
 import { Perfis, UsuarioAtual } from '../common/decorators';
 import { UsuarioAutenticado } from '../common/tipos';
 import {
@@ -34,6 +35,7 @@ import { SlaService } from './sla.service';
 
 const FILAS: Fila[] = ['abertos', 'meus', 'sem_tecnico', 'atrasados', 'concluidos', 'todos'];
 
+@UseInterceptors(ChamadoAoVivoInterceptor)
 @Controller()
 export class ChamadosController {
   constructor(

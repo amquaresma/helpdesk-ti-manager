@@ -12,6 +12,7 @@ import * as bcrypt from 'bcryptjs';
 import { and, asc, eq, or } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { ehEquipeTi } from '../common/tipos';
+import { incluirEmCanaisAutomaticos } from '../chat/canais-padrao';
 import { modoAmbientes } from '../db/contexto';
 import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
 import { ambientes, clientes, usuarios } from '../db/schema';
@@ -199,6 +200,7 @@ export class AuthService {
         clienteId,
       })
       .returning({ id: usuarios.id });
+    await incluirEmCanaisAutomaticos(this.db, nova.id);
     await this.auditoria.registrar({
       usuarioId: nova.id,
       acao: 'CRIAR',

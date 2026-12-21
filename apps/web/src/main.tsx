@@ -24,6 +24,9 @@ import EditarArtigo from './paginas/EditarArtigo';
 import Login from './paginas/Login';
 import MinhaConta from './paginas/MinhaConta';
 import NovoChamado from './paginas/NovoChamado';
+import Chat from './paginas/Chat';
+import { Comunicado, Comunicados, NovoComunicado } from './paginas/Comunicados';
+import { Incidente, Incidentes } from './paginas/Incidentes';
 import Organizacao from './paginas/Organizacao';
 import Painel from './paginas/Painel';
 import Setup from './paginas/Setup';
@@ -71,6 +74,13 @@ function App() {
         <Route path="chamados" element={<Chamados />} />
         <Route path="chamados/novo" element={<NovoChamado />} />
         <Route path="chamados/:id" element={<Chamado />} />
+        <Route path="chat" element={<Chat />} />
+        <Route path="chat/:id" element={<Chat />} />
+        <Route path="comunicados" element={<Comunicados />} />
+        <Route path="comunicados/novo" element={<NovoComunicado />} />
+        <Route path="comunicados/:id" element={<Comunicado />} />
+        <Route path="incidentes" element={<Incidentes />} />
+        <Route path="incidentes/:id" element={<Incidente />} />
         <Route path="armario" element={<Armario />} />
         <Route path="armario/novo" element={<EditarArtigo />} />
         <Route path="armario/:id" element={<Artigo />} />

@@ -11,16 +11,16 @@ import {
   ParseUUIDPipe,
   Res,
 } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import { UsuarioAtual } from '../common/decorators';
 import { ehEquipeTi, UsuarioAutenticado } from '../common/tipos';
-import { seDesfizer } from '../db/contexto';
+import { depoisDeConfirmar, seDesfizer } from '../db/contexto';
 import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
 import { Armazenamento } from './armazenamento';
-import { anexos, artigos, chamados, interacoes } from '../db/schema';
+import { anexos, artigos, chamados, conversaMembros, conversas, interacoes, mensagens } from '../db/schema';
 
 export const LIMITE_ARQUIVO = 10 * 1024 * 1024; // 10 MB
 export const MAX_ARQUIVOS = 10;
@@ -48,6 +48,7 @@ interface Destino {
   chamadoId?: string;
   interacaoId?: string;
   artigoId?: string;
+  mensagemId?: string;
 }
 
 @Injectable()
@@ -108,7 +109,13 @@ export class AnexosService {
     }
   }
 
-  /** Entrega o arquivo se o usuário puder ver o chamado ou o artigo a que ele pertence. */
+  /** Mensagem apagada: some do banco e, depois de gravado, do storage. */
+  async removerDaMensagem(mensagemId: string) {
+    const removidos = await this.db.delete(anexos).where(eq(anexos.mensagemId, mensagemId)).returning({ caminho: anexos.caminho });
+    if (removidos.length) depoisDeConfirmar(() => removidos.forEach((r) => void this.armazenamento.apagar(r.caminho)));
+  }
+
+  /** Entrega o arquivo se o usuário puder ver o chamado, o artigo ou a mensagem a que ele pertence. */
   async baixar(id: string, usuario: UsuarioAutenticado, res: Response) {
     const anexo = await this.db.query.anexos.findFirst({ where: eq(anexos.id, id) });
     if (!anexo) throw new NotFoundException('Arquivo não encontrado');
@@ -153,6 +160,19 @@ export class AnexosService {
       if (!artigo) throw negado;
       if (!ti && (artigo.visibilidade !== 'TODOS' || artigo.status !== 'PUBLICADO')) throw negado;
       return;
+    }
+    if (anexo.mensagemId) {
+      // Mesma regra do chat: membro da conversa, ou canal público do escopo da pessoa
+      const m = await this.db.query.mensagens.findFirst({ where: eq(mensagens.id, anexo.mensagemId) });
+      if (!m || m.apagadaEm) throw negado;
+      const membro = await this.db.query.conversaMembros.findFirst({
+        where: and(eq(conversaMembros.conversaId, m.conversaId), eq(conversaMembros.usuarioId, usuario.id)),
+      });
+      if (membro) return;
+      const c = await this.db.query.conversas.findFirst({ where: eq(conversas.id, m.conversaId) });
+      const publicoDoEscopo = c?.tipo === 'CANAL' && !c.privado && (ti || (!!c.clienteId && c.clienteId === usuario.clienteId));
+      if (publicoDoEscopo) return;
+      throw negado;
     }
     throw negado;
   }
