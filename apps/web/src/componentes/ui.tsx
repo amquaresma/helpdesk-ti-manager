@@ -92,7 +92,7 @@ export function Modal({
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <h2 className="font-semibold text-slate-900">{titulo}</h2>
-          <button onClick={aoFechar} className="text-slate-400 hover:text-slate-600" aria-label="Fechar">
+          <button onClick={aoFechar} className="text-slate-500 hover:text-slate-600" aria-label="Fechar">
             <X size={18} />
           </button>
         </div>

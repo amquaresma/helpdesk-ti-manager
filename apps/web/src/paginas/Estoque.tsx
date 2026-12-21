@@ -51,7 +51,7 @@ export default function Estoque() {
       <Cartao>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
           <div className="relative min-w-60 flex-1">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
             <Entrada placeholder="Buscar item, categoria ou local" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
           </div>
           <label className="flex items-center gap-2 text-sm text-slate-600">
@@ -86,7 +86,7 @@ export default function Estoque() {
                       <td className="px-4 py-3 text-slate-600">{i.localizacao ?? '—'}</td>
                       <td className={`px-4 py-3 text-right font-semibold ${baixo ? 'text-red-600' : 'text-slate-900'}`}>
                         {baixo && <AlertTriangle size={14} className="mr-1 inline" />}
-                        {i.quantidade} <span className="font-normal text-slate-400">{i.unidade}</span>
+                        {i.quantidade} <span className="font-normal text-slate-500">{i.unidade}</span>
                       </td>
                       <td className="px-4 py-3 text-right text-slate-500">{i.estoqueMinimo}</td>
                     </tr>

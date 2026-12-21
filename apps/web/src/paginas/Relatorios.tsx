@@ -670,7 +670,7 @@ function Atendimento({
                     to={`/patrimonio/${a.id}`}
                     className="text-slate-700 hover:underline"
                   >
-                    <span className="text-slate-400">
+                    <span className="text-slate-500">
                       {codigoAtivo(a.codigo)}
                     </span>{" "}
                     {a.tipo} {[a.marca, a.modelo].filter(Boolean).join(" ")}
@@ -680,7 +680,7 @@ function Atendimento({
               ))}
             </ul>
           ) : (
-            <p className="py-6 text-center text-sm text-slate-400">
+            <p className="py-6 text-center text-sm text-slate-500">
               Nenhum chamado ligado a equipamento
             </p>
           )}
@@ -712,7 +712,7 @@ function Atendimento({
               ))}
             </ul>
           ) : (
-            <p className="py-6 text-center text-sm text-slate-400">
+            <p className="py-6 text-center text-sm text-slate-500">
               Sem dados no período
             </p>
           )}
@@ -809,7 +809,7 @@ function PainelGestao({ g }: { g: Gestao }) {
                     className="min-w-0 truncate text-slate-700 hover:underline"
                   >
                     {c.titulo}{" "}
-                    <span className="text-slate-400">· {c.fornecedor}</span>
+                    <span className="text-slate-500">· {c.fornecedor}</span>
                   </Link>
                   <span className="shrink-0 text-xs text-slate-600">
                     {dataBr(c.fim)}
@@ -819,7 +819,7 @@ function PainelGestao({ g }: { g: Gestao }) {
               ))}
             </ul>
           ) : (
-            <p className="py-6 text-center text-sm text-slate-400">
+            <p className="py-6 text-center text-sm text-slate-500">
               Nenhum vence nos próximos 90 dias
             </p>
           )}
@@ -843,7 +843,7 @@ function PainelGestao({ g }: { g: Gestao }) {
                     to={`/patrimonio/${a.id}`}
                     className="text-slate-700 hover:underline"
                   >
-                    <span className="text-slate-400">
+                    <span className="text-slate-500">
                       {codigoAtivo(a.codigo)}
                     </span>{" "}
                     {a.tipo} {a.modelo}
@@ -855,7 +855,7 @@ function PainelGestao({ g }: { g: Gestao }) {
               ))}
             </ul>
           ) : (
-            <p className="py-6 text-center text-sm text-slate-400">
+            <p className="py-6 text-center text-sm text-slate-500">
               Nenhuma nos próximos 90 dias
             </p>
           )}
@@ -876,7 +876,7 @@ function PainelGestao({ g }: { g: Gestao }) {
               ))}
             </ul>
           ) : (
-            <p className="py-6 text-center text-sm text-slate-400">
+            <p className="py-6 text-center text-sm text-slate-500">
               Nenhuma licença cadastrada
             </p>
           )}

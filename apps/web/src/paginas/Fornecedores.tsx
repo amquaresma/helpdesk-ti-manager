@@ -191,7 +191,7 @@ export function FornecedorDetalhe() {
             {f.escalacoes.map((e) => (
               <li key={e.id}>
                 <Link to={`/chamados/${e.chamadoId}`} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50">
-                  <span className="min-w-0 flex-1"><span className="text-slate-400">#{e.numero}</span> {e.titulo}
+                  <span className="min-w-0 flex-1"><span className="text-slate-500">#{e.numero}</span> {e.titulo}
                     <span className="block text-xs text-slate-500">{e.protocolo ? `Protocolo ${e.protocolo} · ` : ''}{dataHora(e.abertoEm)}</span>
                   </span>
                   <span className={`text-xs ${e.resolvidoEm ? 'text-slate-600' : 'font-medium text-amber-700'}`}>{e.resolvidoEm ? `resolveram em ${duracao(Number(e.horas) * 60)}` : `há ${duracao(Number(e.horas) * 60)}`}</span>
@@ -287,7 +287,7 @@ function ListaContratos({ lista, semFornecedor }: { lista: ContratoResumo[]; sem
         <li key={c.id}>
           <Link to={`/contratos/${c.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-slate-50">
             <div className="min-w-0 flex-1">
-              <p className="font-medium text-slate-900">{c.titulo}{c.numero && <span className="ml-1 font-normal text-slate-400">nº {c.numero}</span>}</p>
+              <p className="font-medium text-slate-900">{c.titulo}{c.numero && <span className="ml-1 font-normal text-slate-500">nº {c.numero}</span>}</p>
               <p className="text-sm text-slate-500">
                 {[!semFornecedor && c.fornecedor, TIPOS[c.tipo], c.cliente, c.itens ? `${c.itens} item(ns) coberto(s)` : null].filter(Boolean).join(' · ')}
               </p>
@@ -409,7 +409,7 @@ export function Contrato() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2"><SeloSituacao s={c.situacao} /><span className="text-xs text-slate-500">{TIPOS[c.tipo]}</span></div>
-            <h1 className="mt-2 text-xl font-semibold text-slate-900">{c.titulo}{c.numero && <span className="ml-2 text-base font-normal text-slate-400">nº {c.numero}</span>}</h1>
+            <h1 className="mt-2 text-xl font-semibold text-slate-900">{c.titulo}{c.numero && <span className="ml-2 text-base font-normal text-slate-500">nº {c.numero}</span>}</h1>
             <p className="text-sm text-slate-500"><Link to={`/fornecedores/${c.fornecedorId}`} className="text-primaria hover:underline">{c.fornecedor.nome}</Link>{c.cliente && ` · ${c.cliente.nome}`}</p>
           </div>
           {gerir && (
@@ -448,12 +448,12 @@ export function Contrato() {
               {c.vinculos.map((v) => (
                 <li key={v.id} className="flex items-center gap-3 px-5 py-2.5">
                   {v.ativo ? (
-                    <Link to={`/patrimonio/${v.ativo.id}`} className="min-w-0 flex-1 hover:underline"><span className="text-slate-400">{codigoAtivo(v.ativo.codigo)}</span> {v.ativo.tipo} {[v.ativo.marca, v.ativo.modelo].filter(Boolean).join(' ')}</Link>
+                    <Link to={`/patrimonio/${v.ativo.id}`} className="min-w-0 flex-1 hover:underline"><span className="text-slate-500">{codigoAtivo(v.ativo.codigo)}</span> {v.ativo.tipo} {[v.ativo.marca, v.ativo.modelo].filter(Boolean).join(' ')}</Link>
                   ) : (
                     <span className="min-w-0 flex-1">Licença: {v.licenca?.nome}</span>
                   )}
                   {gerir && (
-                    <button onClick={async () => setC(await api<ContratoDetalhe>(`/contratos/${id}/vinculos/${v.id}`, { metodo: 'DELETE' }))} className="text-slate-400 hover:text-red-600" title="Tirar do contrato">
+                    <button onClick={async () => setC(await api<ContratoDetalhe>(`/contratos/${id}/vinculos/${v.id}`, { metodo: 'DELETE' }))} className="text-slate-500 hover:text-red-600" title="Tirar do contrato">
                       <X size={16} />
                     </button>
                   )}
@@ -477,11 +477,11 @@ export function Contrato() {
             <ul className="divide-y divide-slate-100 text-sm">
               {c.anexos.map((a) => (
                 <li key={a.id} className="flex items-center gap-3 px-5 py-2.5">
-                  <FileText size={16} className="text-slate-400" />
+                  <FileText size={16} className="text-slate-500" />
                   <button onClick={() => abrirAnexo(a)} className="min-w-0 flex-1 truncate text-left text-primaria hover:underline">{a.nomeOriginal}</button>
-                  <span className="text-xs text-slate-400">{new Date(a.criadoEm).toLocaleDateString('pt-BR')}</span>
+                  <span className="text-xs text-slate-500">{new Date(a.criadoEm).toLocaleDateString('pt-BR')}</span>
                   {gerir && (
-                    <button onClick={async () => confirm(`Remover ${a.nomeOriginal}?`) && setC(await api<ContratoDetalhe>(`/contratos/${id}/anexos/${a.id}`, { metodo: 'DELETE' }))} className="text-slate-400 hover:text-red-600" title="Remover">
+                    <button onClick={async () => confirm(`Remover ${a.nomeOriginal}?`) && setC(await api<ContratoDetalhe>(`/contratos/${id}/anexos/${a.id}`, { metodo: 'DELETE' }))} className="text-slate-500 hover:text-red-600" title="Remover">
                       <Trash2 size={15} />
                     </button>
                   )}

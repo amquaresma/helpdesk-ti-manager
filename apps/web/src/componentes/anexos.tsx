@@ -60,8 +60,8 @@ export function ListaAnexos({ anexos }: { anexos: Anexo[] }) {
         <div className="flex flex-wrap gap-2">
           {outros.map((a) => (
             <button key={a.id} onClick={() => abrir(a)} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
-              <FileText size={14} className="text-slate-400" /> {a.nomeOriginal}
-              <span className="text-slate-400">{tamanho(a.tamanho)}</span>
+              <FileText size={14} className="text-slate-500" /> {a.nomeOriginal}
+              <span className="text-slate-500">{tamanho(a.tamanho)}</span>
             </button>
           ))}
         </div>
@@ -101,13 +101,13 @@ export function SeletorArquivos({
       <button type="button" onClick={() => ref.current?.click()} className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-primaria">
         <Paperclip size={15} /> {rotulo}
       </button>
-      {aviso && <p className="mt-1 text-xs text-amber-600">{aviso}</p>}
+      {aviso && <p className="mt-1 text-xs text-amber-700">{aviso}</p>}
       {arquivos.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {arquivos.map((f, i) => (
             <span key={i} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">
-              {f.name} <span className="text-slate-400">{tamanho(f.size)}</span>
-              <button type="button" onClick={() => aoMudar(arquivos.filter((_, j) => j !== i))} aria-label={`Remover ${f.name}`} className="text-slate-400 hover:text-red-500">
+              {f.name} <span className="text-slate-500">{tamanho(f.size)}</span>
+              <button type="button" onClick={() => aoMudar(arquivos.filter((_, j) => j !== i))} aria-label={`Remover ${f.name}`} className="text-slate-500 hover:text-red-500">
                 <X size={13} />
               </button>
             </span>

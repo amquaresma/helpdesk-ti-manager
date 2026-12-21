@@ -12,7 +12,7 @@ function situacaoValidade(v: string | null) {
   if (!v) return null;
   const dias = Math.ceil((new Date(`${v}T23:59:59`).getTime() - Date.now()) / 864e5);
   if (dias < 0) return { texto: 'vencida', cor: 'text-red-600' };
-  if (dias <= 30) return { texto: `vence em ${dias} d`, cor: 'text-amber-600' };
+  if (dias <= 30) return { texto: `vence em ${dias} d`, cor: 'text-amber-700' };
   return null;
 }
 
@@ -180,7 +180,7 @@ export default function Licencas() {
                     {aberta.ativos?.map(({ ativo }) => (
                       <li key={ativo.id} className="flex items-center justify-between gap-2 text-sm">
                         <Link to={`/patrimonio/${ativo.id}`} className="text-slate-800 hover:text-primaria">
-                          <span className="font-mono text-xs text-slate-400">{codigoAtivo(ativo.codigo)}</span> {descricaoAtivo(ativo)} {ativo.hostname && <span className="text-slate-400">({ativo.hostname})</span>}
+                          <span className="font-mono text-xs text-slate-500">{codigoAtivo(ativo.codigo)}</span> {descricaoAtivo(ativo)} {ativo.hostname && <span className="text-slate-500">({ativo.hostname})</span>}
                         </Link>
                         <button onClick={() => executar(() => api<Licenca>(`/licencas/${aberta.id}/ativos/${ativo.id}`, { metodo: 'DELETE' }))} className="text-slate-300 hover:text-red-500" aria-label="Remover">
                           <X size={14} />
@@ -201,7 +201,7 @@ export default function Licencas() {
                                 executar(() => api<Licenca>(`/licencas/${aberta.id}/ativos`, { metodo: 'POST', corpo: { ativoId: a.id } }));
                               }}
                             >
-                              <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
+                              <span className="font-mono text-xs text-slate-500">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
                             </button>
                           </li>
                         ))}

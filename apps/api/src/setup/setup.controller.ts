@@ -9,6 +9,13 @@ import { SetupService } from './setup.service';
 export class SetupController {
   constructor(private readonly setup: SetupService) {}
 
+  /** Para o monitor/despertador: confirma que a API e o banco respondem. */
+  @Publico()
+  @Get('saude')
+  saude() {
+    return this.setup.saude();
+  }
+
   /** Antes do login: instalação, cadastro ou tela de login de um ambiente (?ambiente=slug). */
   @Publico()
   @Get('setup/status')

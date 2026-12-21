@@ -1,0 +1,74 @@
+name: Backup
+
+# Cópia diária do banco (e dos anexos) da nuvem, criptografada, guardada como artefato por 30 dias.
+# Segredos do repositório (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL  string do Session pooler do Supabase (a mesma do DATABASE_URL do Render)
+#   BACKUP_SENHA         senha longa usada para criptografar (guarde num lugar seguro: sem ela não há restauração)
+#   BACKUP_S3_ENDPOINT, BACKUP_S3_REGIAO, BACKUP_S3_BUCKET, BACKUP_S3_CHAVE_ACESSO, BACKUP_S3_CHAVE_SECRETA  (opcionais: anexos)
+# Como restaurar: veja "Backup e restauração" no README.
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 03:17 em Brasília
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Conferir segredos
+        env:
+          BANCO: ${{ secrets.BACKUP_DATABASE_URL }}
+          SENHA: ${{ secrets.BACKUP_SENHA }}
+        run: |
+          if [ -z "$BANCO" ] || [ -z "$SENHA" ]; then
+            echo "::error::Defina os segredos BACKUP_DATABASE_URL e BACKUP_SENHA para ativar o backup."
+            exit 1
+          fi
+          if [ ${#SENHA} -lt 16 ]; then echo "::error::BACKUP_SENHA precisa ter pelo menos 16 caracteres."; exit 1; fi
+
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Copiar o banco
+        env:
+          BANCO: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          mkdir -p backup
+          /usr/lib/postgresql/17/bin/pg_dump "$BANCO" -Fc --schema=public --schema=drizzle -f backup/banco.dump
+          /usr/lib/postgresql/17/bin/pg_restore --list backup/banco.dump | grep -c "TABLE DATA" | xargs echo "tabelas com dados:"
+
+      - name: Copiar os anexos
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_CHAVE_ACESSO }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_CHAVE_SECRETA }}
+          AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGIAO }}
+          ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+        run: |
+          if [ -z "$ENDPOINT" ] || [ -z "$BUCKET" ]; then echo "Sem segredos de S3: anexos não copiados."; exit 0; fi
+          aws s3 sync "s3://$BUCKET" backup/anexos --endpoint-url "$ENDPOINT" --only-show-errors
+          du -sh backup/anexos || true
+
+      - name: Criptografar
+        env:
+          SENHA: ${{ secrets.BACKUP_SENHA }}
+        run: |
+          NOME="helpdesk-$(date -u +%Y-%m-%d)"
+          tar -czf - -C backup . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SENHA -out "$NOME.tar.gz.enc"
+          rm -rf backup
+          echo "NOME=$NOME" >> "$GITHUB_ENV"
+          ls -lh "$NOME.tar.gz.enc"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NOME }}
+          path: ${{ env.NOME }}.tar.gz.enc
+          retention-days: 30
+          if-no-files-found: error

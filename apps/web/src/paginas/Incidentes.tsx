@@ -286,11 +286,11 @@ export function Incidente() {
               {i.chamados.map((c) => (
                 <li key={c.id} className="flex items-center gap-3 px-5 py-3 text-sm">
                   <Link to={`/chamados/${c.id}`} className="min-w-0 flex-1 hover:underline">
-                    <span className="text-slate-400">#{c.numero}</span> {c.titulo}
+                    <span className="text-slate-500">#{c.numero}</span> {c.titulo}
                     <span className="block text-xs text-slate-500">{c.solicitante} · {relativo(c.criadoEm)}</span>
                   </Link>
                   <SeloStatusChamado valor={c.status} />
-                  <button onClick={() => desligar(c.id)} className="text-slate-400 hover:text-red-600" title="Desligar do incidente">
+                  <button onClick={() => desligar(c.id)} className="text-slate-500 hover:text-red-600" title="Desligar do incidente">
                     <Unlink size={16} />
                   </button>
                 </li>
@@ -430,7 +430,7 @@ function LigarChamados({
               onChange={() => setMarcados((m) => (m.includes(c.id) ? m.filter((x) => x !== c.id) : [...m, c.id]))}
             />
             <span className="min-w-0 flex-1">
-              <span className="text-slate-400">#{c.numero}</span> {c.titulo}
+              <span className="text-slate-500">#{c.numero}</span> {c.titulo}
               {c.solicitante && <span className="block text-xs text-slate-500">{c.solicitante.nome}</span>}
             </span>
             <SeloStatusChamado valor={c.status} />

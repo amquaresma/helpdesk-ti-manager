@@ -137,7 +137,7 @@ export function Preventivas() {
                         {!!p.atrasados && <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">{p.atrasados} atrasada(s)</span>}
                         {!!p.abertos && <span className="rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-700">{p.abertos} em aberto</span>}
                         <span className={`text-right ${vencido ? 'text-amber-700' : 'text-slate-600'}`}>
-                          <span className="block text-xs text-slate-400">Próxima</span>
+                          <span className="block text-xs text-slate-500">Próxima</span>
                           {dataBr(p.proximaEm)}
                         </span>
                       </div>
@@ -197,7 +197,7 @@ function Agenda() {
           const geradas = dados?.geradas.filter((g) => g.data === data) ?? [];
           return (
             <div key={data} className={`min-h-24 bg-white p-1.5 ${data === hoje ? 'ring-2 ring-inset ring-primaria' : ''}`}>
-              <p className={`mb-1 text-right ${data === hoje ? 'font-semibold text-primaria' : 'text-slate-400'}`}>{i + 1}</p>
+              <p className={`mb-1 text-right ${data === hoje ? 'font-semibold text-primaria' : 'text-slate-500'}`}>{i + 1}</p>
               <div className="space-y-1">
                 {geradas.map((g) => (
                   <Link
@@ -325,7 +325,7 @@ export function Preventiva() {
                 <li key={h.id}>
                   <Link to={`/chamados/${h.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50">
                     <span className="min-w-0 flex-1">
-                      <span className="text-slate-400">#{h.numero}</span> {h.titulo.replace(/^Preventiva: [^—]*— ?/, '') || h.titulo}
+                      <span className="text-slate-500">#{h.numero}</span> {h.titulo.replace(/^Preventiva: [^—]*— ?/, '') || h.titulo}
                       <span className="block text-xs text-slate-500">
                         {new Date(h.criadoEm).toLocaleDateString('pt-BR')}
                         {h.tecnico && ` · ${h.tecnico}`}

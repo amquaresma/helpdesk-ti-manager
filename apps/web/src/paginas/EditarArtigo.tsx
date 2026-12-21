@@ -117,7 +117,7 @@ export default function EditarArtigo() {
                 ))}
               </div>
               {novo ? (
-                <span className="text-xs text-slate-400">Salve primeiro para anexar imagens</span>
+                <span className="text-xs text-slate-500">Salve primeiro para anexar imagens</span>
               ) : (
                 <>
                   <input ref={arquivoRef} type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.docx,.xlsx,.zip" className="hidden" onChange={(e) => { inserirImagens(Array.from(e.target.files ?? [])); e.target.value = ''; }} />

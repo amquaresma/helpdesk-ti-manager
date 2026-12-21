@@ -23,7 +23,7 @@ function tempoDesde(data: string | null) {
 }
 
 function CartaoNumero({ rotulo, valor, para, destaque }: { rotulo: string; valor: number | string; para?: string; destaque?: 'alerta' | 'perigo' }) {
-  const cor = destaque === 'perigo' ? 'text-red-600' : destaque === 'alerta' ? 'text-amber-600' : 'text-slate-900';
+  const cor = destaque === 'perigo' ? 'text-red-600' : destaque === 'alerta' ? 'text-amber-700' : 'text-slate-900';
   const conteudo = (
     <Cartao className={`h-full p-5 ${para ? 'transition hover:border-primaria/40 hover:shadow-md' : ''}`}>
       <p className="text-sm text-slate-500">{rotulo}</p>
@@ -37,13 +37,14 @@ export default function Painel() {
   const { usuario } = useSessao();
   const ti = !!usuario && EQUIPE_TI.includes(usuario.perfil);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
+  const [equipeCarregada, setEquipeCarregada] = useState(false);
   const [ind, setInd] = useState<Indicadores | null>(null);
   const [ativosResumo, setAtivosResumo] = useState<{ garantiaVencendo: number; emManutencao: number; termosPendentes: number } | null>(null);
   const [estoqueResumo, setEstoqueResumo] = useState<{ abaixoMinimo: number } | null>(null);
 
   useEffect(() => {
     const carregar = () => {
-      api<MembroEquipe[]>('/usuarios/disponibilidade').then(setEquipe).catch(() => {});
+      api<MembroEquipe[]>('/usuarios/disponibilidade').then(setEquipe).catch(() => {}).finally(() => setEquipeCarregada(true));
       api<Indicadores>('/chamados/indicadores').then(setInd).catch(() => {});
       api<typeof ativosResumo>('/ativos/resumo').then(setAtivosResumo).catch(() => {});
       if (ti) api<typeof estoqueResumo>('/estoque/resumo').then(setEstoqueResumo).catch(() => {});
@@ -108,7 +109,9 @@ export default function Painel() {
               ))}
             </div>
           </div>
-          {equipe.length === 0 ? (
+          {!equipeCarregada ? (
+            <p className="p-5 text-sm text-slate-500" role="status">Carregando…</p>
+          ) : equipe.length === 0 ? (
             <Vazio>Nenhum membro da equipe de TI cadastrado ainda.</Vazio>
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -121,7 +124,7 @@ export default function Painel() {
                     <p className="font-medium text-slate-900">{m.nome}</p>
                     <p className="text-xs text-slate-500">{m.cargo ?? NOMES_PERFIL[m.perfil]}</p>
                     {(m.setor || m.sala) && (
-                      <p className="flex items-center gap-1 text-xs text-slate-400">
+                      <p className="flex items-center gap-1 text-xs text-slate-500">
                         <MapPin size={12} className="shrink-0" />
                         {[m.setor?.unidade.nome, m.setor?.nome, m.sala?.nome].filter(Boolean).join(' · ')}
                       </p>
@@ -129,7 +132,7 @@ export default function Painel() {
                   </div>
                   <div className="text-right">
                     <SeloStatus status={m.status} />
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-500">
                       {m.statusMensagem ? `${m.statusMensagem} · ` : ''}
                       {tempoDesde(m.statusAtualizadoEm)}
                     </p>
@@ -146,7 +149,7 @@ export default function Painel() {
             <Cartao className="p-5">
               <p className="text-sm text-slate-500">Satisfação{ti ? '' : ' com seus atendimentos'}</p>
               {ind.notaMedia === null ? (
-                <p className="mt-2 text-sm text-slate-400">Ainda sem avaliações</p>
+                <p className="mt-2 text-sm text-slate-500">Ainda sem avaliações</p>
               ) : (
                 <p className="mt-1 flex items-center gap-2 text-3xl font-semibold text-slate-900">
                   {ind.notaMedia.toLocaleString('pt-BR')} <Star size={22} className="fill-amber-400 text-amber-400" />

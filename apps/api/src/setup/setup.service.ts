@@ -7,7 +7,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AuthService } from '../auth/auth.service';
 import { ParametrosService } from '../integracoes/parametros.service';
@@ -42,6 +42,9 @@ export function gerarSlug(texto: string): string {
 const MAX_CADASTROS_POR_IP = 5;
 const JANELA_CADASTRO_MS = 60 * 60 * 1000;
 
+/** Muda quando o texto dos termos/privacidade mudar (fica gravado no aceite). */
+export const VERSAO_TERMOS = '2026-12-21';
+
 @Injectable()
 export class SetupService {
   private readonly cadastrosPorIp = new Map<string, number[]>();
@@ -68,10 +71,17 @@ export class SetupService {
   }
 
   /** Usado pelo front antes do login: tela de instalação, de cadastro ou de login. */
+  async saude() {
+    const inicio = Date.now();
+    await this.db.execute(sql`select 1`);
+    return { ok: true, bancoMs: Date.now() - inicio };
+  }
+
   async status(slug?: string) {
     const base = {
       modoInstalacao: modoAmbientes(),
       cadastroAberto: SetupService.cadastroAberto(),
+      contato: process.env.CONTATO_RESPONSAVEL?.trim() || null,
     };
     const amb = await this.buscarPublico(slug);
     if (!amb) {
@@ -94,6 +104,7 @@ export class SetupService {
     return {
       modoInstalacao: modoAmbientes(),
       cadastroAberto: SetupService.cadastroAberto(),
+      contato: process.env.CONTATO_RESPONSAVEL?.trim() || null,
       setupConcluido: true,
       ...this.formatar(amb),
       loginRede: (await this.parametros.obter('ldap')).ativo,
@@ -137,6 +148,7 @@ export class SetupService {
       slug = (dto.slug ?? gerarSlug(nome)).toLowerCase();
       const problema = this.problemaSlug(slug);
       if (problema) throw new BadRequestException(problema);
+      if (dto.aceiteTermos !== true) throw new BadRequestException('É preciso aceitar os termos de uso e a política de privacidade');
       this.limitarCadastro(ip);
     }
 
@@ -179,7 +191,7 @@ export class SetupService {
           entidade: 'Ambiente',
           entidadeId: ambienteId,
           descricao: `Criou o ambiente "${nome}" (${slug}) no modo ${dto.modo === 'MSP' ? 'MSP' : 'TI interna'}`,
-          dados: { modo: dto.modo, nomeOrganizacao: nome, slug },
+          dados: { modo: dto.modo, nomeOrganizacao: nome, slug, ...(dto.aceiteTermos && { aceiteTermos: VERSAO_TERMOS }) },
           ip,
         });
         return { ...(await this.auth.emitirSessao(admin.id)), slug };

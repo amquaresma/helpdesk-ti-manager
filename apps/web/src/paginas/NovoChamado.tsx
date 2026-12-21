@@ -167,7 +167,7 @@ export default function NovoChamado() {
             {ativo ? (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-primaria/30 bg-primaria/5 px-3 py-2 text-sm">
                 <span className="text-slate-800">{ativo.rotulo}</span>
-                <button type="button" onClick={() => setAtivo(null)} className="text-slate-400 hover:text-red-500" aria-label="Remover equipamento"><X size={15} /></button>
+                <button type="button" onClick={() => setAtivo(null)} className="text-slate-500 hover:text-red-500" aria-label="Remover equipamento"><X size={15} /></button>
               </div>
             ) : ti ? (
               <div className="relative">
@@ -184,8 +184,8 @@ export default function NovoChamado() {
                             setBuscaAtivo('');
                           }}
                         >
-                          <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
-                          {a.responsavel && <span className="text-slate-400"> · {a.responsavel.nome}</span>}
+                          <span className="font-mono text-xs text-slate-500">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
+                          {a.responsavel && <span className="text-slate-500"> · {a.responsavel.nome}</span>}
                         </button>
                       </li>
                     ))}
@@ -239,7 +239,7 @@ export default function NovoChamado() {
                 >
                   <input type="radio" name="criticidade" className="sr-only" checked={form.criticidade === c} onChange={() => atualizar('criticidade', c)} />
                   <span className={`inline-flex rounded px-2 py-0.5 text-xs font-medium ${CRITICIDADES[c].classe}`}>{CRITICIDADES[c].nome}</span>
-                  <p className="mt-1 text-xs text-slate-500">{CRITICIDADES[c].dica}</p>
+                  <p className="mt-1 text-xs text-slate-600">{CRITICIDADES[c].dica}</p>
                 </label>
               ))}
             </div>

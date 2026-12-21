@@ -179,8 +179,8 @@ export default function Ativo() {
                     {a.chamados.map((c) => (
                       <li key={c.id}>
                         <Link to={`/chamados/${c.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50">
-                          <span className="text-sm text-slate-800"><span className="text-slate-400">#{c.numero}</span> {c.titulo}</span>
-                          <span className="flex items-center gap-3"><SeloStatusChamado valor={c.status} /><span className="text-xs text-slate-400">{dataHora(c.criadoEm)}</span></span>
+                          <span className="text-sm text-slate-800"><span className="text-slate-500">#{c.numero}</span> {c.titulo}</span>
+                          <span className="flex items-center gap-3"><SeloStatusChamado valor={c.status} /><span className="text-xs text-slate-500">{dataHora(c.criadoEm)}</span></span>
                         </Link>
                       </li>
                     ))}
@@ -199,7 +199,7 @@ export default function Ativo() {
                       <li key={t.id}>
                         <Link to={`/termos/${t.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-slate-50">
                           <span>{t.usuario?.nome} · emitido {dataHora(t.criadoEm)}</span>
-                          <span className={t.aceitoEm ? 'text-emerald-700' : t.canceladoEm ? 'text-slate-400' : 'text-amber-600'}>
+                          <span className={t.aceitoEm ? 'text-emerald-700' : t.canceladoEm ? 'text-slate-500' : 'text-amber-700'}>
                             {t.aceitoEm ? `Aceito em ${dataHora(t.aceitoEm)}` : t.canceladoEm ? 'Substituído' : 'Aguardando aceite'}
                           </span>
                         </Link>
@@ -237,12 +237,12 @@ export default function Ativo() {
                 <>
                   <p className="font-medium text-slate-900">{a.responsavel.nome}</p>
                   <p className="text-xs text-slate-500">{[a.responsavel.cargo, a.responsavel.email].filter(Boolean).join(' · ')}</p>
-                  <p className={`mt-1 text-xs ${termoAceito ? 'text-emerald-700' : termoPendente ? 'text-amber-600' : 'text-slate-400'}`}>
+                  <p className={`mt-1 text-xs ${termoAceito ? 'text-emerald-700' : termoPendente ? 'text-amber-700' : 'text-slate-500'}`}>
                     {termoAceito ? `Termo aceito em ${dataHora(termoAceito.aceitoEm!)}` : termoPendente ? 'Termo aguardando aceite' : 'Sem termo de responsabilidade'}
                   </p>
                 </>
               ) : (
-                <p className="text-slate-400">Ninguém</p>
+                <p className="text-slate-500">Ninguém</p>
               )}
             </div>
             <div className="p-4">

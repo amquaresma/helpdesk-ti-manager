@@ -125,7 +125,7 @@ function AnexoChat({ a }: { a: AnexoMensagem }) {
   }
   return (
     <button onClick={baixar} className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-sm hover:bg-slate-50">
-      <FileText size={18} className="text-slate-400" />
+      <FileText size={18} className="text-slate-500" />
       <span className="min-w-0">
         <span className="block truncate font-medium text-slate-700">{a.nomeOriginal}</span>
         <span className="text-xs text-slate-500">{tamanhoLegivel(a.tamanho)}</span>
@@ -173,7 +173,7 @@ export default function Chat() {
       <aside className={`${id ? 'hidden md:flex' : 'flex'} w-full flex-col border-r border-slate-200 md:w-72 lg:w-80`}>
         <div className="flex items-center gap-2 border-b border-slate-200 p-3">
           <div className="relative flex-1">
-            <Search size={16} className="pointer-events-none absolute left-2.5 top-2.5 text-slate-400" />
+            <Search size={16} className="pointer-events-none absolute left-2.5 top-2.5 text-slate-500" />
             <input
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
@@ -195,7 +195,7 @@ export default function Chat() {
             {diretas.map((c) => (
               <ItemConversa key={c.id} c={c} ativo={c.id === id} />
             ))}
-            {!diretas.length && <p className="px-3 py-1 text-xs text-slate-400">Nenhuma ainda</p>}
+            {!diretas.length && <p className="px-3 py-1 text-xs text-slate-500">Nenhuma ainda</p>}
           </Secao>
           {outros.length > 0 && (
             <Secao titulo="Outros canais">
@@ -229,9 +229,9 @@ function Secao({ titulo, acao, children }: { titulo: string; acao?: { rotulo: st
   return (
     <div className="mb-3">
       <div className="flex items-center justify-between px-3 py-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{titulo}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{titulo}</p>
         {acao && (
-          <button onClick={acao.fazer} className="text-slate-400 hover:text-primaria" title={acao.rotulo} aria-label={acao.rotulo}>
+          <button onClick={acao.fazer} className="text-slate-500 hover:text-primaria" title={acao.rotulo} aria-label={acao.rotulo}>
             <Plus size={14} />
           </button>
         )}
@@ -254,14 +254,14 @@ function ItemConversa({ c, ativo }: { c: Conversa; ativo: boolean }) {
           <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ${STATUS[c.outro.status].cor}`} />
         </div>
       ) : (
-        <span className="flex h-7 w-7 items-center justify-center text-slate-400">{c.privado ? <Lock size={15} /> : <Hash size={16} />}</span>
+        <span className="flex h-7 w-7 items-center justify-center text-slate-500">{c.privado ? <Lock size={15} /> : <Hash size={16} />}</span>
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <p className={`truncate text-sm ${naoLidas && !c.silenciada ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
             {c.tipo === 'CANAL' ? c.nome : c.outro?.nome}
           </p>
-          {c.ultimaMensagem && <span className="ml-auto shrink-0 text-[11px] text-slate-400">{quando(c.ultimaMensagem.criadoEm)}</span>}
+          {c.ultimaMensagem && <span className="ml-auto shrink-0 text-[11px] text-slate-500">{quando(c.ultimaMensagem.criadoEm)}</span>}
         </div>
         <p className="truncate text-xs text-slate-500">
           {!c.participando
@@ -426,7 +426,7 @@ function ConversaAberta({ id, aoMudarLista }: { id: string; aoMudarLista: () => 
           {conversa.tipo === 'DIRETA' && conversa.outro ? (
             <Avatar nome={conversa.outro.nome} tamanho="h-8 w-8 text-xs" />
           ) : (
-            <span className="text-slate-400">{conversa.privado ? <Lock size={18} /> : <Hash size={18} />}</span>
+            <span className="text-slate-500">{conversa.privado ? <Lock size={18} /> : <Hash size={18} />}</span>
           )}
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold text-slate-900">{conversa.tipo === 'CANAL' ? conversa.nome : conversa.outro?.nome}</p>
@@ -469,7 +469,7 @@ function ConversaAberta({ id, aoMudarLista }: { id: string; aoMudarLista: () => 
               </button>
             </div>
           )}
-          {!mensagens.length && <p className="py-10 text-center text-sm text-slate-400">Nenhuma mensagem ainda. Diga oi!</p>}
+          {!mensagens.length && <p className="py-10 text-center text-sm text-slate-500">Nenhuma mensagem ainda. Diga oi!</p>}
           {mensagens.map((m, i) => {
             const anterior = mensagens[i - 1];
             const novoDia = !anterior || new Date(anterior.criadoEm).toDateString() !== new Date(m.criadoEm).toDateString();
@@ -483,7 +483,7 @@ function ConversaAberta({ id, aoMudarLista }: { id: string; aoMudarLista: () => 
             return (
               <div key={m.id}>
                 {novoDia && (
-                  <div className="my-3 flex items-center gap-3 text-xs text-slate-400">
+                  <div className="my-3 flex items-center gap-3 text-xs text-slate-500">
                     <span className="h-px flex-1 bg-slate-100" />
                     <span className="first-letter:uppercase">{dia(m.criadoEm)}</span>
                     <span className="h-px flex-1 bg-slate-100" />
@@ -565,20 +565,20 @@ function LinhaMensagem({
   aoApagar: () => void;
 }) {
   if (m.sistema) {
-    return <p className="my-2 text-center text-xs text-slate-400">{m.texto} · {hora(m.criadoEm)}</p>;
+    return <p className="my-2 text-center text-xs text-slate-500">{m.texto} · {hora(m.criadoEm)}</p>;
   }
   const apagada = !!m.apagadaEm;
   return (
     <div className={`group relative flex gap-3 rounded-lg px-2 py-0.5 hover:bg-slate-50 ${agrupada ? '' : 'mt-2'}`}>
       <div className="w-9 shrink-0">
         {!agrupada && <Avatar nome={m.autor?.nome ?? '?'} />}
-        {agrupada && <span className="hidden pt-1 text-[10px] text-slate-400 group-hover:block">{hora(m.criadoEm)}</span>}
+        {agrupada && <span className="hidden pt-1 text-[10px] text-slate-500 group-hover:block">{hora(m.criadoEm)}</span>}
       </div>
       <div className="min-w-0 flex-1">
         {!agrupada && (
           <p className="text-sm">
             <span className="font-semibold text-slate-900">{m.autor?.nome}</span>{' '}
-            <span className="text-xs text-slate-400">{hora(m.criadoEm)}</span>
+            <span className="text-xs text-slate-500">{hora(m.criadoEm)}</span>
           </p>
         )}
         {m.respostaA && (
@@ -587,14 +587,14 @@ function LinhaMensagem({
           </div>
         )}
         {apagada ? (
-          <p className="text-sm italic text-slate-400">Mensagem apagada</p>
+          <p className="text-sm italic text-slate-500">Mensagem apagada</p>
         ) : (
           <>
             {m.texto && <TextoMensagem texto={m.texto} />}
             {m.anexos.map((a) => (
               <AnexoChat key={a.id} a={a} />
             ))}
-            {m.editadaEm && <span className="text-[11px] text-slate-400">(editada)</span>}
+            {m.editadaEm && <span className="text-[11px] text-slate-500">(editada)</span>}
           </>
         )}
       </div>
@@ -766,7 +766,7 @@ function Compositor({
           <Send size={16} />
         </button>
       </div>
-      <p className="mt-1 hidden text-[11px] text-slate-400 sm:block">Enter envia · Shift+Enter quebra a linha</p>
+      <p className="mt-1 hidden text-[11px] text-slate-500 sm:block">Enter envia · Shift+Enter quebra a linha</p>
     </form>
   );
 }
@@ -815,7 +815,7 @@ function PainelCanal({ conversa, aoFechar, aoMudar }: { conversa: Conversa; aoFe
     <aside className="absolute inset-y-0 right-0 z-10 flex w-72 flex-col border-l border-slate-200 bg-white shadow-lg lg:static lg:shadow-none">
       <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
         <p className="font-semibold text-slate-900">Participantes</p>
-        <button onClick={aoFechar} className="text-slate-400 hover:text-slate-600" aria-label="Fechar">
+        <button onClick={aoFechar} className="text-slate-500 hover:text-slate-600" aria-label="Fechar">
           <X size={18} />
         </button>
       </div>
@@ -836,7 +836,7 @@ function PainelCanal({ conversa, aoFechar, aoMudar }: { conversa: Conversa; aoFe
               <p className="truncate text-xs text-slate-500">{m.administrador ? 'Administra o canal' : (m.cargo ?? '')}</p>
             </div>
             {conversa.souAdministrador && m.id !== usuario?.id && (
-              <button onClick={() => remover(m)} className="hidden text-slate-400 hover:text-red-600 group-hover:block" title={`Tirar ${m.nome}`}>
+              <button onClick={() => remover(m)} className="hidden text-slate-500 hover:text-red-600 group-hover:block" title={`Tirar ${m.nome}`}>
                 <X size={15} />
               </button>
             )}

@@ -87,7 +87,7 @@ export function Comunicados() {
                   <Megaphone size={18} className={`mt-0.5 shrink-0 ${aba === 'recebidos' && !c.lidoEm ? 'text-primaria' : 'text-slate-300'}`} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      {c.fixado && <Pin size={14} className="text-slate-400" />}
+                      {c.fixado && <Pin size={14} className="text-slate-500" />}
                       <p className={`text-sm ${aba === 'recebidos' && !c.lidoEm ? 'font-semibold text-slate-900' : 'text-slate-800'}`}>{c.titulo}</p>
                       <SeloImportancia valor={c.importancia} />
                       {c.cancelado && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">Cancelado</span>}
@@ -107,7 +107,7 @@ export function Comunicados() {
                           <span className="font-medium text-amber-700">Confirmar leitura</span>
                         )
                       ) : c.lidoEm ? (
-                        <span className="text-slate-400">Lido</span>
+                        <span className="text-slate-500">Lido</span>
                       ) : (
                         <span className="font-medium text-primaria">Novo</span>
                       )
@@ -266,7 +266,7 @@ export function Comunicado() {
                       <p className="text-xs text-slate-500">{l.email}</p>
                     </td>
                     <td className="px-5 py-2 text-slate-600">{l.setor ?? '—'}</td>
-                    <td className="px-5 py-2">{l.lidoEm ? <span className="flex items-center gap-1 text-slate-600"><Eye size={14} /> {dataHora(l.lidoEm)}</span> : <span className="text-slate-400">Ainda não</span>}</td>
+                    <td className="px-5 py-2">{l.lidoEm ? <span className="flex items-center gap-1 text-slate-600"><Eye size={14} /> {dataHora(l.lidoEm)}</span> : <span className="text-slate-500">Ainda não</span>}</td>
                     {c.exigeConfirmacao && (
                       <td className="px-5 py-2">{l.confirmadoEm ? <span className="text-emerald-700">{dataHora(l.confirmadoEm)}</span> : <span className="text-amber-700">Pendente</span>}</td>
                     )}

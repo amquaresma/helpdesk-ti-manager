@@ -67,7 +67,7 @@ export default function Etiquetas() {
           <Cartao className="lg:col-span-2">
             <div className="space-y-3 border-b border-slate-200 p-4">
               <div className="relative">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
                 <Entrada placeholder="Buscar equipamento" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
               </div>
               <div className="flex gap-2">
@@ -101,7 +101,7 @@ export default function Etiquetas() {
                   <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
                     <input type="checkbox" checked={marcados.has(a.id)} onChange={() => alternar(a)} />
                     <span className="text-sm">
-                      <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
+                      <span className="font-mono text-xs text-slate-500">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
                       {a.responsavel && <span className="block text-xs text-slate-500">{a.responsavel.nome}</span>}
                     </span>
                   </label>
@@ -112,7 +112,7 @@ export default function Etiquetas() {
           <div className="lg:col-span-3">
             <p className="mb-2 text-sm text-slate-500">Prévia da impressão</p>
             <Cartao className="p-4">
-              {etiquetas.length === 0 ? <p className="py-10 text-center text-sm text-slate-400">Marque equipamentos à esquerda.</p> : <Folha etiquetas={etiquetas} qrs={qrs} tamanho={tamanho} org={config?.nomeOrganizacao} />}
+              {etiquetas.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Marque equipamentos à esquerda.</p> : <Folha etiquetas={etiquetas} qrs={qrs} tamanho={tamanho} org={config?.nomeOrganizacao} />}
             </Cartao>
           </div>
         </div>

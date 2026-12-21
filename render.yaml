@@ -1,0 +1,46 @@
+# Blueprint do Render: New → Blueprint → escolha este repositório.
+# Banco e anexos ficam no Supabase (veja "Colocando na nuvem" no README).
+services:
+  - type: web
+    name: helpdesk-ti
+    runtime: docker
+    plan: free
+    region: virginia # mesma região do Supabase "East US (North Virginia)"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/saude
+    autoDeployTrigger: checksPass # só publica depois que os testes do GitHub passam
+    envVars:
+      - key: MODO_AMBIENTES
+        value: multi
+      - key: CADASTRO_ABERTO
+        value: "true"
+      - key: ARMAZENAMENTO
+        value: s3
+      - key: S3_REGIAO
+        value: us-east-1
+      - key: S3_BUCKET
+        value: anexos
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: TRUST_PROXY
+        value: "1"
+      - key: IP_CLIENTE_CABECALHO
+        value: cf-connecting-ip
+      - key: FUSO_HORARIO
+        value: America/Sao_Paulo
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CHAVE_CRIPTOGRAFIA
+        generateValue: true
+      # Preenchidos na criação (copiados do Supabase)
+      - key: DATABASE_URL
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_CHAVE_ACESSO
+        sync: false
+      - key: S3_CHAVE_SECRETA
+        sync: false
+      - key: CONTATO_RESPONSAVEL
+        sync: false

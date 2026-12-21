@@ -1,43 +1,55 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import Layout from './componentes/Layout';
 import './index.css';
-import Armario from './paginas/Armario';
-import Ativo from './paginas/Ativo';
-import AtivoForm from './paginas/AtivoForm';
-import Estoque from './paginas/Estoque';
-import EstoqueItem from './paginas/EstoqueItem';
-import Etiquetas from './paginas/Etiquetas';
-import Importar from './paginas/Importar';
-import LerQr from './paginas/LerQr';
-import Licencas from './paginas/Licencas';
-import Patrimonio from './paginas/Patrimonio';
-import TermoPagina from './paginas/TermoPagina';
-import Artigo from './paginas/Artigo';
-import Auditoria from './paginas/Auditoria';
-import Chamado from './paginas/Chamado';
-import Chamados from './paginas/Chamados';
-import Clientes from './paginas/Clientes';
-import Configuracoes from './paginas/Configuracoes';
-import EditarArtigo from './paginas/EditarArtigo';
 import Login from './paginas/Login';
-import MinhaConta from './paginas/MinhaConta';
-import NovoChamado from './paginas/NovoChamado';
-import Chat from './paginas/Chat';
-import { Comunicado, Comunicados, NovoComunicado } from './paginas/Comunicados';
-import { Incidente, Incidentes } from './paginas/Incidentes';
-import Organizacao from './paginas/Organizacao';
 import Painel from './paginas/Painel';
 import Setup from './paginas/Setup';
-import Usuarios from './paginas/Usuarios';
 import EscolherAmbiente from './paginas/EscolherAmbiente';
-import { Contrato, Contratos, FornecedorDetalhe, Fornecedores } from './paginas/Fornecedores';
-import Horas, { RelatorioHoras } from './paginas/Horas';
-import { Planta, Plantas } from './paginas/Plantas';
-import { Preventiva, Preventivas } from './paginas/Preventivas';
-import Relatorios from './paginas/Relatorios';
+import { Privacidade, TermosDeUso } from './paginas/Legal';
 import { ProvedorSessao, useSessao } from './sessao';
+
+// Telas carregadas sob demanda: o primeiro acesso baixa só o necessário
+const Armario = lazy(() => import('./paginas/Armario'));
+const Ativo = lazy(() => import('./paginas/Ativo'));
+const AtivoForm = lazy(() => import('./paginas/AtivoForm'));
+const Estoque = lazy(() => import('./paginas/Estoque'));
+const EstoqueItem = lazy(() => import('./paginas/EstoqueItem'));
+const Etiquetas = lazy(() => import('./paginas/Etiquetas'));
+const Importar = lazy(() => import('./paginas/Importar'));
+const LerQr = lazy(() => import('./paginas/LerQr'));
+const Licencas = lazy(() => import('./paginas/Licencas'));
+const Patrimonio = lazy(() => import('./paginas/Patrimonio'));
+const TermoPagina = lazy(() => import('./paginas/TermoPagina'));
+const Artigo = lazy(() => import('./paginas/Artigo'));
+const Auditoria = lazy(() => import('./paginas/Auditoria'));
+const Chamado = lazy(() => import('./paginas/Chamado'));
+const Chamados = lazy(() => import('./paginas/Chamados'));
+const Clientes = lazy(() => import('./paginas/Clientes'));
+const Configuracoes = lazy(() => import('./paginas/Configuracoes'));
+const EditarArtigo = lazy(() => import('./paginas/EditarArtigo'));
+const MinhaConta = lazy(() => import('./paginas/MinhaConta'));
+const NovoChamado = lazy(() => import('./paginas/NovoChamado'));
+const Chat = lazy(() => import('./paginas/Chat'));
+const Comunicado = lazy(() => import('./paginas/Comunicados').then((m) => ({ default: m.Comunicado })));
+const Comunicados = lazy(() => import('./paginas/Comunicados').then((m) => ({ default: m.Comunicados })));
+const NovoComunicado = lazy(() => import('./paginas/Comunicados').then((m) => ({ default: m.NovoComunicado })));
+const Incidente = lazy(() => import('./paginas/Incidentes').then((m) => ({ default: m.Incidente })));
+const Incidentes = lazy(() => import('./paginas/Incidentes').then((m) => ({ default: m.Incidentes })));
+const Organizacao = lazy(() => import('./paginas/Organizacao'));
+const Usuarios = lazy(() => import('./paginas/Usuarios'));
+const Contrato = lazy(() => import('./paginas/Fornecedores').then((m) => ({ default: m.Contrato })));
+const Contratos = lazy(() => import('./paginas/Fornecedores').then((m) => ({ default: m.Contratos })));
+const FornecedorDetalhe = lazy(() => import('./paginas/Fornecedores').then((m) => ({ default: m.FornecedorDetalhe })));
+const Fornecedores = lazy(() => import('./paginas/Fornecedores').then((m) => ({ default: m.Fornecedores })));
+const Horas = lazy(() => import('./paginas/Horas'));
+const RelatorioHoras = lazy(() => import('./paginas/Horas').then((m) => ({ default: m.RelatorioHoras })));
+const Planta = lazy(() => import('./paginas/Plantas').then((m) => ({ default: m.Planta })));
+const Plantas = lazy(() => import('./paginas/Plantas').then((m) => ({ default: m.Plantas })));
+const Preventiva = lazy(() => import('./paginas/Preventivas').then((m) => ({ default: m.Preventiva })));
+const Preventivas = lazy(() => import('./paginas/Preventivas').then((m) => ({ default: m.Preventivas })));
+const Relatorios = lazy(() => import('./paginas/Relatorios'));
 
 /** Acabou de entrar pelo /entrar/<ambiente>: volta para onde a pessoa ia (etiqueta QR, link de chamado…). */
 function DepoisDoLogin() {
@@ -67,6 +79,8 @@ function App() {
       <Routes>
         <Route path="criar-ambiente" element={config.cadastroAberto ? <Setup /> : <Navigate to="/" replace />} />
         <Route path="entrar/:slug" element={<Login />} />
+        <Route path="termos-de-uso" element={<TermosDeUso />} />
+        <Route path="privacidade" element={<Privacidade />} />
         <Route path="*" element={<EscolherAmbiente />} />
       </Routes>
     );
@@ -104,6 +118,8 @@ function App() {
         <Route path="licencas" element={<Licencas />} />
         <Route path="estoque" element={<Estoque />} />
         <Route path="estoque/:id" element={<EstoqueItem />} />
+        <Route path="termos-de-uso" element={<TermosDeUso />} />
+        <Route path="privacidade" element={<Privacidade />} />
         <Route path="relatorios" element={<Relatorios />} />
         <Route path="preventivas" element={<Preventivas />} />
         <Route path="preventivas/:id" element={<Preventiva />} />
@@ -127,11 +143,26 @@ function App() {
   );
 }
 
+// Depois de um deploy, uma aba antiga pede pedaços do front que não existem mais: recarrega uma vez
+window.addEventListener('vite:preloadError', (e) => {
+  try {
+    const ultima = Number(sessionStorage.getItem('recarregouAposDeploy') ?? 0);
+    if (Date.now() - ultima < 30_000) return;
+    sessionStorage.setItem('recarregouAposDeploy', String(Date.now()));
+  } catch {
+    /* sem sessionStorage: recarrega mesmo assim */
+  }
+  e.preventDefault();
+  window.location.reload();
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <ProvedorSessao>
-        <App />
+        <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Carregando…</div>}>
+          <App />
+        </Suspense>
       </ProvedorSessao>
     </BrowserRouter>
   </StrictMode>,

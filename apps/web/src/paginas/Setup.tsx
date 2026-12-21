@@ -52,6 +52,7 @@ export default function Setup() {
   const [admin, setAdmin] = useState({ nome: '', email: '', senha: '', confirmacao: '' });
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [aceite, setAceite] = useState(false);
 
   // Sugere o endereço a partir do nome, até a pessoa mexer nele
   useEffect(() => {
@@ -78,7 +79,7 @@ export default function Setup() {
       const { confirmacao: _c, ...dadosAdmin } = admin;
       const r = await api<{ token: string; usuario: Usuario; slug: string }>('/setup', {
         metodo: 'POST',
-        corpo: { nomeOrganizacao, corPrimaria, modo, admin: dadosAdmin, ...(multi && { slug }) },
+        corpo: { nomeOrganizacao, corPrimaria, modo, admin: dadosAdmin, ...(multi && { slug, aceiteTermos: aceite }) },
       });
       entrar(r.token, r.usuario, r.slug);
       navegar('/', { replace: true });
@@ -120,7 +121,7 @@ export default function Setup() {
             {multi && (
               <Campo rotulo="Endereço do ambiente" dica="É por ele que a sua equipe entra. Letras minúsculas, números e hífen.">
                 <div className="flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-primaria focus-within:ring-2 focus-within:ring-primaria/20">
-                  <span className="pl-3 text-sm text-slate-400">
+                  <span className="pl-3 text-sm text-slate-500">
                     <span className="hidden sm:inline">{window.location.host}</span>/entrar/
                   </span>
                   <input
@@ -208,10 +209,20 @@ export default function Setup() {
                 <Entrada type="password" required value={admin.confirmacao} onChange={(e) => setAdmin({ ...admin, confirmacao: e.target.value })} />
               </Campo>
             </div>
+            {multi && (
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" required checked={aceite} onChange={(e) => setAceite(e.target.checked)} className="mt-0.5" />
+                <span>
+                  Li e aceito os{' '}
+                  <a href="/termos-de-uso" target="_blank" rel="noreferrer" className="text-primaria hover:underline">termos de uso</a> e a{' '}
+                  <a href="/privacidade" target="_blank" rel="noreferrer" className="text-primaria hover:underline">política de privacidade</a>.
+                </span>
+              </label>
+            )}
             <Alerta>{erro}</Alerta>
             <div className="flex justify-between">
               <Botao type="button" variante="secundario" onClick={() => setPasso(2)}>Voltar</Botao>
-              <Botao type="submit" disabled={enviando}>{enviando ? 'Configurando…' : multi ? 'Criar ambiente' : 'Concluir instalação'}</Botao>
+              <Botao type="submit" disabled={enviando || (multi && !aceite)}>{enviando ? 'Configurando…' : multi ? 'Criar ambiente' : 'Concluir instalação'}</Botao>
             </div>
           </form>
         )}

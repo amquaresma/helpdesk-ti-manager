@@ -6,3 +6,5 @@ dist/
 coverage/
 apps/api/uploads/
 *.tsbuildinfo
+testes/mocks/caixa.jsonl
+*.dump

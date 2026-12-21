@@ -13,9 +13,9 @@ export function SeloAtivo({ status }: { status: StatusAtivo }) {
 
 /** Garantia em vermelho se vencida, âmbar se vence em 30 dias. */
 export function Garantia({ data }: { data: string | null }) {
-  if (!data) return <span className="text-slate-400">—</span>;
+  if (!data) return <span className="text-slate-500">—</span>;
   const dias = Math.ceil((new Date(`${data}T23:59:59`).getTime() - Date.now()) / 864e5);
-  const cor = dias < 0 ? 'text-red-600' : dias <= 30 ? 'text-amber-600 font-medium' : 'text-slate-600';
+  const cor = dias < 0 ? 'text-red-600' : dias <= 30 ? 'text-amber-700 font-medium' : 'text-slate-600';
   return <span className={`whitespace-nowrap text-sm ${cor}`} title={dias < 0 ? 'Vencida' : `Vence em ${dias} dia(s)`}>{dataBr(data)}</span>;
 }
 
@@ -71,24 +71,24 @@ export default function Patrimonio() {
       <Cartao>
         <div className="flex flex-wrap gap-3 border-b border-slate-200 p-4">
           <div className="relative min-w-60 flex-1">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
             <Entrada placeholder="Código (AT-12), patrimônio, série, modelo, hostname…" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
           </div>
           <div className="w-full sm:w-44">
-            <Selecao value={tipo} onChange={(e) => filtro('tipo', e.target.value)}>
+            <Selecao value={tipo} onChange={(e) => filtro('tipo', e.target.value)} aria-label="Tipo">
               <option value="">Todos os tipos</option>
               {tipos.map((t) => <option key={t}>{t}</option>)}
             </Selecao>
           </div>
           <div className="w-full sm:w-44">
-            <Selecao value={status} onChange={(e) => filtro('status', e.target.value)}>
+            <Selecao value={status} onChange={(e) => filtro('status', e.target.value)} aria-label="Situação">
               <option value="">Ativos (sem descartados)</option>
               {Object.entries(STATUS_ATIVO).map(([v, s]) => <option key={v} value={v}>{s.nome}</option>)}
             </Selecao>
           </div>
           {ti && (
             <div className="w-full sm:w-48">
-              <Selecao value={garantia} onChange={(e) => filtro('garantia', e.target.value)}>
+              <Selecao value={garantia} onChange={(e) => filtro('garantia', e.target.value)} aria-label="Garantia">
                 <option value="">Qualquer garantia</option>
                 <option value="vencendo">Vence em 30 dias</option>
                 <option value="vencida">Garantia vencida</option>
@@ -117,7 +117,7 @@ export default function Patrimonio() {
                   <tr key={a.id} onClick={() => navegar(`/patrimonio/${a.id}`)} className="cursor-pointer hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-900">
-                        <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {a.tipo} {a.marca} {a.modelo}
+                        <span className="font-mono text-xs text-slate-500">{codigoAtivo(a.codigo)}</span> {a.tipo} {a.marca} {a.modelo}
                       </p>
                       <p className="text-xs text-slate-500">
                         {[a.patrimonio && `Patrimônio ${a.patrimonio}`, a.numeroSerie && `S/N ${a.numeroSerie}`, a.hostname, config?.modo === 'MSP' && ti ? a.cliente.nome : null]
@@ -126,7 +126,7 @@ export default function Patrimonio() {
                       </p>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="text-slate-800">{a.responsavel?.nome ?? <span className="text-slate-400">Sem responsável</span>}</p>
+                      <p className="text-slate-800">{a.responsavel?.nome ?? <span className="text-slate-500">Sem responsável</span>}</p>
                       <p className="text-xs text-slate-500">{[a.setor?.unidade.nome, a.setor?.nome, a.sala?.nome].filter(Boolean).join(' · ')}</p>
                     </td>
                     <td className="px-4 py-3"><SeloAtivo status={a.status} /></td>

@@ -74,7 +74,7 @@ export default function Notificacoes() {
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-slate-800">{n.titulo}</span>
                     {n.texto && <span className="line-clamp-2 block text-xs text-slate-500">{n.texto}</span>}
-                    <span className="block text-[11px] text-slate-400">{relativo(n.criadoEm)}</span>
+                    <span className="block text-[11px] text-slate-500">{relativo(n.criadoEm)}</span>
                   </span>
                 </button>
               </li>

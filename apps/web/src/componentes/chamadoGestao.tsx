@@ -40,9 +40,9 @@ export function ChecklistPreventiva({ c, aberto, executar }: { c: ChamadoDetalhe
                   onClick={() => executar(() => api(`/chamados/${c.id}/checklist/${i}`, { metodo: 'PATCH', corpo: { feito: !it.feito } }))}
                   className={`flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${pode ? 'hover:bg-slate-50' : 'cursor-default'}`}
                 >
-                  {it.feito ? <CheckSquare size={18} className="mt-px shrink-0 text-emerald-600" /> : <Square size={18} className="mt-px shrink-0 text-slate-400" />}
+                  {it.feito ? <CheckSquare size={18} className="mt-px shrink-0 text-emerald-600" /> : <Square size={18} className="mt-px shrink-0 text-slate-500" />}
                   <span className={it.feito ? 'text-slate-500 line-through' : 'text-slate-800'}>{it.texto}</span>
-                  {it.feito && it.feitoPor && <span className="ml-auto shrink-0 text-xs text-slate-400">{it.feitoPor.split(' ')[0]}{it.feitoEm && ` · ${dataHora(it.feitoEm)}`}</span>}
+                  {it.feito && it.feitoPor && <span className="ml-auto shrink-0 text-xs text-slate-500">{it.feitoPor.split(' ')[0]}{it.feitoEm && ` · ${dataHora(it.feitoEm)}`}</span>}
                 </button>
               </li>
             );
@@ -221,7 +221,7 @@ export function HorasDoChamado({ c, recarregar }: { c: ChamadoDetalhe; recarrega
               <span className="w-12 shrink-0 tabular-nums font-medium text-slate-700">{horas(a.minutos)}</span>
               <span className="min-w-0 flex-1 text-slate-600">
                 {a.descricao}
-                <span className="block text-xs text-slate-400">{a.tecnico.nome.split(' ')[0]} · {dataBr(a.data)}</span>
+                <span className="block text-xs text-slate-500">{a.tecnico.nome.split(' ')[0]} · {dataBr(a.data)}</span>
               </span>
               {(a.tecnicoId === usuario?.id || gestao) && (
                 <button onClick={() => apagar(a.id)} className="invisible text-slate-300 hover:text-red-500 group-hover:visible" aria-label="Apagar"><Trash2 size={14} /></button>

@@ -95,7 +95,7 @@ export default function EstoqueItem() {
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Cartao className="p-5">
           <p className="text-sm text-slate-500">Saldo</p>
-          <p className={`mt-1 text-3xl font-semibold ${baixo ? 'text-red-600' : 'text-slate-900'}`}>{item.quantidade} <span className="text-base font-normal text-slate-400">{item.unidade}</span></p>
+          <p className={`mt-1 text-3xl font-semibold ${baixo ? 'text-red-600' : 'text-slate-900'}`}>{item.quantidade} <span className="text-base font-normal text-slate-500">{item.unidade}</span></p>
         </Cartao>
         <Cartao className="p-5">
           <p className="text-sm text-slate-500">Mínimo</p>

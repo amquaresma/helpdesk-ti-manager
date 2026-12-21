@@ -1,0 +1,13 @@
+{
+  "name": "helpdesk-testes",
+  "private": true,
+  "description": "Testes de ponta a ponta da API (rodam contra uma API de verdade e um Postgres de verdade)",
+  "scripts": {
+    "testar": "bash rodar.sh"
+  },
+  "dependencies": {
+    "ldapjs": "^2.3.3",
+    "smtp-server": "^3.22.0",
+    "socket.io-client": "^4.8.0"
+  }
+}

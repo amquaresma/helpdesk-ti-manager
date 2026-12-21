@@ -44,7 +44,7 @@ export default function Auditoria() {
                       <p className="text-slate-800">{i.descricao ?? `${i.acao} ${i.entidade}`}</p>
                       {i.dados != null && (
                         <details className="mt-1">
-                          <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-600">detalhes técnicos</summary>
+                          <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-600">detalhes técnicos</summary>
                           <pre className="mt-1 max-w-2xl overflow-x-auto rounded bg-slate-50 p-2 text-[11px] text-slate-600">{JSON.stringify(i.dados, null, 2)}</pre>
                         </details>
                       )}

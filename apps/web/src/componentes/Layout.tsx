@@ -22,7 +22,7 @@ import {
   Ticket,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import { TempoRealProvider, useEvento } from '../tempoReal';
@@ -158,7 +158,7 @@ function LayoutInterno() {
         <nav className="h-[calc(100%-4rem)] overflow-y-auto p-3">
           {secoes.map((g) => (
             <div key={g.secao ?? 'inicio'} className="mb-3 space-y-0.5">
-              {g.secao && <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.secao}</p>}
+              {g.secao && <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{g.secao}</p>}
               {g.itens.map(({ rotulo, para, icone: Icone }) =>
                 para ? (
                   <NavLink
@@ -168,7 +168,7 @@ function LayoutInterno() {
                     onClick={() => setMenuAberto(false)}
                     className={({ isActive }) =>
                       `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
-                        isActive ? 'bg-primaria/10 font-medium text-primaria' : 'text-slate-600 hover:bg-slate-100'
+                        isActive ? 'bg-primaria/10 font-medium text-slate-900 [&>svg]:text-primaria' : 'text-slate-600 hover:bg-slate-100'
                       }`
                     }
                   >
@@ -180,7 +180,7 @@ function LayoutInterno() {
                     )}
                   </NavLink>
                 ) : (
-                  <div key={rotulo} className="flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400">
+                  <div key={rotulo} className="flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-500">
                     <Icone size={18} /> {rotulo}
                   </div>
                 ),
@@ -217,14 +217,16 @@ function LayoutInterno() {
               <p className="text-sm font-medium text-slate-900">{usuario.nome}</p>
               <p className="text-xs text-slate-500">{NOMES_PERFIL[usuario.perfil]}</p>
             </Link>
-            <button onClick={sair} className="text-slate-400 hover:text-slate-600" title="Sair" aria-label="Sair">
+            <button onClick={sair} className="text-slate-500 hover:text-slate-600" title="Sair" aria-label="Sair">
               <LogOut size={18} />
             </button>
           </div>
         </header>
         <main className={telaCheia ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 p-4 print:p-0 lg:p-8'}>
           <Avisos compacto={telaCheia} />
-          <Outlet />
+          <Suspense fallback={<p className="text-sm text-slate-500" role="status">Carregando…</p>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { RodapeLegal } from './Legal';
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, salvarAmbiente } from '../api';
@@ -90,6 +91,7 @@ export default function Login() {
           <Link to="/?trocar=1" className="text-primaria hover:underline" onClick={() => salvarAmbiente(null)}>trocar</Link>
         </p>
       )}
+      {multi && <RodapeLegal />}
     </Tela>
   );
 }

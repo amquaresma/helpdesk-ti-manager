@@ -131,11 +131,11 @@ export default function Usuarios() {
       <Cartao>
         <div className="flex flex-wrap gap-3 border-b border-slate-200 p-4">
           <div className="relative min-w-56 flex-1">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
             <Entrada placeholder="Buscar por nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
           </div>
           <div className="w-full sm:w-48">
-            <Selecao value={filtroPerfil} onChange={(e) => setFiltroPerfil(e.target.value)}>
+            <Selecao value={filtroPerfil} onChange={(e) => setFiltroPerfil(e.target.value)} aria-label="Perfil">
               <option value="">Todos os perfis</option>
               {Object.entries(NOMES_PERFIL).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
             </Selecao>
@@ -172,14 +172,14 @@ export default function Usuarios() {
                       <p className="text-xs text-slate-500">{u.email}</p>
                     </td>
                     <td className="px-4 py-3">{NOMES_PERFIL[u.perfil]}</td>
-                    {msp && <td className="px-4 py-3">{u.cliente?.nome ?? <span className="text-slate-400">Equipe de TI</span>}</td>}
+                    {msp && <td className="px-4 py-3">{u.cliente?.nome ?? <span className="text-slate-500">Equipe de TI</span>}</td>}
                     <td className="px-4 py-3 text-slate-600">
                       {[u.setor?.unidade?.nome, u.setor?.nome, u.sala?.nome].filter(Boolean).join(' · ') || '—'}
                     </td>
                     <td className="px-4 py-3"><SeloStatus status={u.status} /></td>
                     {podeEditar && (
                       <td className="px-4 py-3 text-right">
-                        <button onClick={() => abrir(u)} className="text-slate-400 hover:text-primaria" aria-label={`Editar ${u.nome}`}>
+                        <button onClick={() => abrir(u)} className="text-slate-500 hover:text-primaria" aria-label={`Editar ${u.nome}`}>
                           <Pencil size={16} />
                         </button>
                       </td>

@@ -81,7 +81,7 @@ export function Plantas() {
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {plantas.map((p) => (
                   <Link key={p.id} to={`/plantas/${p.id}`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 hover:border-primaria">
-                    <MapaIcone size={22} className="text-slate-400" />
+                    <MapaIcone size={22} className="text-slate-500" />
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-slate-900">{p.nome}</p>
                       <p className="text-xs text-slate-500">{p.marcadores} ponto(s) marcado(s)</p>
@@ -107,8 +107,9 @@ function FormPlanta({ planta, aoFechar, aoSalvar }: { planta?: PlantaDetalhe; ao
   const [imagem, setImagem] = useState<File | null>(null);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [carregou, setCarregou] = useState(false);
   useEffect(() => {
-    api<ClienteArvore[]>('/organizacao/arvore').then(setArvore).catch(() => {});
+    api<ClienteArvore[]>('/organizacao/arvore').then(setArvore).catch(() => {}).finally(() => setCarregou(true));
   }, []);
   const unidades = arvore.flatMap((c) => c.unidades.filter((u) => u.ativo).map((u) => ({ ...u, cliente: c.principal ? null : c.nome })));
 
@@ -135,6 +136,11 @@ function FormPlanta({ planta, aoFechar, aoSalvar }: { planta?: PlantaDetalhe; ao
   return (
     <Modal titulo={planta ? 'Editar planta' : 'Nova planta'} aberto aoFechar={aoFechar}>
       <form onSubmit={salvar} className="space-y-4">
+        {carregou && !unidades.length && (
+          <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+            Cadastre primeiro uma unidade (prédio ou endereço) em <Link to="/organizacao" className="underline">Organização</Link>.
+          </p>
+        )}
         <Campo rotulo="Unidade">
           <Selecao required value={unidadeId} onChange={(e) => setUnidadeId(e.target.value)}>
             <option value="">Escolha…</option>
@@ -326,7 +332,7 @@ export function Planta() {
                 <p className="text-xs uppercase tracking-wide text-slate-500">{sel.sala ? 'Sala' : 'Equipamento'}</p>
                 <p className="font-semibold text-slate-900">{nomeMarcador(sel)}</p>
               </div>
-              <button onClick={() => setSelecionado(null)} className="text-slate-400 hover:text-slate-600" aria-label="Fechar"><X size={16} /></button>
+              <button onClick={() => setSelecionado(null)} className="text-slate-500 hover:text-slate-600" aria-label="Fechar"><X size={16} /></button>
             </div>
             <div className="mt-2 space-y-1 text-sm text-slate-600">
               {sel.sala && <p>{[sel.sala.setor, sel.sala.andar && `andar ${sel.sala.andar}`].filter(Boolean).join(' · ')}</p>}
@@ -380,16 +386,16 @@ function EscolherPonto({ plantaId, jaMarcados, aoFechar, aoEscolher }: {
           ? opcoes.ativos.map((a) => (
               <li key={a.id}>
                 <button onClick={() => aoEscolher({ ativoId: a.id, rotulo: `${a.tipo} ${codigoAtivo(a.codigo)}` })} className="flex w-full items-center justify-between px-2 py-2 text-left hover:bg-slate-50">
-                  <span><span className="text-slate-400">{codigoAtivo(a.codigo)}</span> {a.tipo} {[a.marca, a.modelo].filter(Boolean).join(' ')}</span>
-                  {marcadas.has(a.id) && <span className="text-xs text-slate-400">nesta planta (move)</span>}
+                  <span><span className="text-slate-500">{codigoAtivo(a.codigo)}</span> {a.tipo} {[a.marca, a.modelo].filter(Boolean).join(' ')}</span>
+                  {marcadas.has(a.id) && <span className="text-xs text-slate-500">nesta planta (move)</span>}
                 </button>
               </li>
             ))
           : opcoes.salas.map((s) => (
               <li key={s.id}>
                 <button onClick={() => aoEscolher({ salaId: s.id, rotulo: s.nome })} className="flex w-full items-center justify-between px-2 py-2 text-left hover:bg-slate-50">
-                  <span>{s.nome} <span className="text-slate-400">· {s.setor} · {s.unidade}</span></span>
-                  {marcadas.has(s.id) && <span className="text-xs text-slate-400">nesta planta (move)</span>}
+                  <span>{s.nome} <span className="text-slate-500">· {s.setor} · {s.unidade}</span></span>
+                  {marcadas.has(s.id) && <span className="text-xs text-slate-500">nesta planta (move)</span>}
                 </button>
               </li>
             ))}

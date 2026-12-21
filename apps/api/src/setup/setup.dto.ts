@@ -1,6 +1,7 @@
 import { modoOperacao } from '../db/schema';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsIn,
   IsOptional,
@@ -47,6 +48,11 @@ export class ConcluirSetupDto {
   @ValidateNested()
   @Type(() => AdminInicialDto)
   admin: AdminInicialDto;
+
+  /** Modo multi: aceite dos termos de uso e da política de privacidade */
+  @IsOptional()
+  @IsBoolean()
+  aceiteTermos?: boolean;
 }
 
 export class AtualizarConfiguracaoDto {

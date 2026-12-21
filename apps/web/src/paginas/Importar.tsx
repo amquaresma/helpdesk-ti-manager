@@ -120,7 +120,7 @@ export default function Importar() {
               </div>
             )}
             <label className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 p-10 text-center hover:border-primaria hover:bg-primaria/5 ${msp && !clienteId ? 'pointer-events-none opacity-50' : ''}`}>
-              <FileSpreadsheet size={36} className="text-slate-400" />
+              <FileSpreadsheet size={36} className="text-slate-500" />
               <span className="mt-3 font-medium text-slate-800">{arquivo ? arquivo.name : 'Escolha a planilha (.xlsx ou .csv)'}</span>
               <span className="mt-1 text-sm text-slate-500">A primeira linha precisa ter os nomes das colunas</span>
               <input type="file" accept=".xlsx,.csv,.txt" className="hidden" onChange={(e) => { escolher(e.target.files?.[0]); e.target.value = ''; }} />
@@ -173,7 +173,7 @@ export default function Importar() {
                     <tbody className="divide-y divide-slate-100">
                       {resultado.previa.map((p) => (
                         <tr key={String(p.linha)}>
-                          <td className="px-4 py-2 text-slate-400">{p.linha}</td>
+                          <td className="px-4 py-2 text-slate-500">{p.linha}</td>
                           <td className="px-4 py-2">{p.tipo}</td>
                           <td className="px-4 py-2">{[p.marca, p.modelo].filter(Boolean).join(' ')}</td>
                           <td className="whitespace-nowrap px-4 py-2">{p.patrimonio}</td>

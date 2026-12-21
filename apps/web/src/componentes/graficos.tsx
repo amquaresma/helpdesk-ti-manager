@@ -121,7 +121,7 @@ export function Barras({
   vazio?: string;
 }) {
   const maximo = Math.max(1, ...itens.map((i) => i.valor));
-  if (!itens.length) return <p className="py-6 text-center text-sm text-slate-400">{vazio}</p>;
+  if (!itens.length) return <p className="py-6 text-center text-sm text-slate-500">{vazio}</p>;
   return (
     <ul className="space-y-2">
       {itens.map((i, k) => (

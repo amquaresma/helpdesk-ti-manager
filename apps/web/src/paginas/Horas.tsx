@@ -201,7 +201,7 @@ function Registros({ mes, aoMudarMes }: { mes: string; aoMudarMes: (m: string) =
                         {gestao && <td className="px-3 py-2 text-slate-700">{a.tecnico}</td>}
                         {msp && <td className="px-3 py-2 text-slate-700">{a.cliente}</td>}
                         <td className="px-3 py-2 text-slate-800">
-                          {a.chamadoId && <Link to={`/chamados/${a.chamadoId}`} className="mr-1 text-primaria hover:underline">#{a.chamadoNumero}</Link>}
+                          {a.chamadoId && <Link to={`/chamados/${a.chamadoId}`} className="mr-1 text-primaria underline decoration-primaria/40 underline-offset-2 hover:decoration-primaria">#{a.chamadoNumero}</Link>}
                           {a.descricao}
                           {!a.faturavel && msp && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">não faturável</span>}
                         </td>
@@ -209,8 +209,8 @@ function Registros({ mes, aoMudarMes }: { mes: string; aoMudarMes: (m: string) =
                         <td className="whitespace-nowrap px-5 py-2 text-right">
                           {meu && (
                             <span className="invisible flex justify-end gap-2 group-hover:visible">
-                              <button onClick={() => setForm(a)} className="text-slate-400 hover:text-slate-700" title="Editar"><Pencil size={15} /></button>
-                              <button onClick={() => apagar(a)} className="text-slate-400 hover:text-red-600" title="Apagar"><Trash2 size={15} /></button>
+                              <button onClick={() => setForm(a)} className="text-slate-500 hover:text-slate-700" title="Editar"><Pencil size={15} /></button>
+                              <button onClick={() => apagar(a)} className="text-slate-500 hover:text-red-600" title="Apagar"><Trash2 size={15} /></button>
                             </span>
                           )}
                         </td>
@@ -384,7 +384,7 @@ function Pacotes({ mes, aoMudarMes }: { mes: string; aoMudarMes: (m: string) => 
                   <p className="font-medium text-slate-900">{p.cliente} · {p.nome}</p>
                   <p className="text-slate-500">{horas(p.minutosMensais)}/mês{p.valorMensal && ` · ${moeda(p.valorMensal)}/mês`}{p.valorHoraExcedente && ` · hora extra ${moeda(p.valorHoraExcedente)}`} · {dataBr(p.inicio)} a {p.fim ? dataBr(p.fim) : 'indeterminado'}</p>
                 </div>
-                <button onClick={() => setForm(p)} className="text-slate-400 hover:text-slate-700" title="Editar"><Pencil size={15} /></button>
+                <button onClick={() => setForm(p)} className="text-slate-500 hover:text-slate-700" title="Editar"><Pencil size={15} /></button>
               </li>
             ))}
           </ul>
@@ -514,7 +514,7 @@ export function RelatorioHoras() {
             {r.itens.map((i) => (
               <tr key={i.id}>
                 <td className="whitespace-nowrap py-2 pr-3 text-slate-600">{dataBr(i.data)}</td>
-                <td className="py-2 pr-3 text-slate-800">{i.chamadoNumero && <span className="text-slate-400">#{i.chamadoNumero} </span>}{i.descricao}{!i.faturavel && <span className="text-xs text-slate-500"> (cortesia)</span>}</td>
+                <td className="py-2 pr-3 text-slate-800">{i.chamadoNumero && <span className="text-slate-500">#{i.chamadoNumero} </span>}{i.descricao}{!i.faturavel && <span className="text-xs text-slate-500"> (cortesia)</span>}</td>
                 <td className="whitespace-nowrap py-2 pr-3 text-slate-600">{i.tecnico}</td>
                 <td className="whitespace-nowrap py-2 text-right tabular-nums">{horas(i.minutos)}</td>
               </tr>

@@ -13,6 +13,8 @@ export interface StatusSetup {
   modoInstalacao: 'unico' | 'multi';
   cadastroAberto: boolean;
   setupConcluido: boolean;
+  /** quem responde por esta instalação (termos/privacidade) */
+  contato?: string | null;
   /** endereço do ambiente: /entrar/<slug> */
   slug?: string;
   ambienteNaoEncontrado?: boolean;

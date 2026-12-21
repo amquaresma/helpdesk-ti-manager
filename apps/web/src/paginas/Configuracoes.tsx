@@ -164,7 +164,7 @@ function AbaAtendimento() {
                       <td className="py-1.5"><span className={`rounded px-2 py-0.5 text-xs font-medium ${CRITICIDADES[c].classe}`}>{CRITICIDADES[c].nome}</span></td>
                       {(['resposta', 'solucao'] as const).map((campo) => (
                         <td key={campo} className="py-1.5 pr-3">
-                          <Entrada inputMode="decimal" required value={sla[c][campo]} onChange={(e) => setSla({ ...sla, [c]: { ...sla[c], [campo]: e.target.value } })} className="w-24" />
+                          <Entrada inputMode="decimal" required aria-label={`${CRITICIDADES[c].nome}: ${campo === 'resposta' ? '1ª resposta' : 'solução'} em horas`} value={sla[c][campo]} onChange={(e) => setSla({ ...sla, [c]: { ...sla[c], [campo]: e.target.value } })} className="w-24" />
                         </td>
                       ))}
                     </tr>

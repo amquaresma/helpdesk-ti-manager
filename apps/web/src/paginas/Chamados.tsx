@@ -70,11 +70,11 @@ export default function Chamados() {
       <Cartao>
         <div className="flex flex-wrap gap-3 border-b border-slate-200 p-4">
           <div className="relative min-w-56 flex-1">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
             <Entrada placeholder="Buscar por título ou número (#12)" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
           </div>
           <div className="w-full sm:w-44">
-            <Selecao value={criticidade} onChange={(e) => setCriticidade(e.target.value)}>
+            <Selecao value={criticidade} onChange={(e) => setCriticidade(e.target.value)} aria-label="Criticidade">
               <option value="">Toda criticidade</option>
               {Object.entries(CRITICIDADES).map(([v, c]) => <option key={v} value={v}>{c.nome}</option>)}
             </Selecao>
@@ -103,7 +103,7 @@ export default function Chamados() {
                   <tr key={c.id} onClick={() => navegar(`/chamados/${c.id}`)} className="cursor-pointer hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-900">
-                        <span className="text-slate-400">#{c.numero}</span> {c.titulo}
+                        <span className="text-slate-500">#{c.numero}</span> {c.titulo}
                       </p>
                       <p className="text-xs text-slate-500">
                         {[
@@ -118,7 +118,7 @@ export default function Chamados() {
                     </td>
                     <td className="px-4 py-3"><SeloCriticidade valor={c.criticidade} /></td>
                     <td className="px-4 py-3"><SeloStatusChamado valor={c.status} /></td>
-                    {ti && <td className="px-4 py-3 text-slate-600">{c.tecnico?.nome ?? <span className="text-slate-400">—</span>}</td>}
+                    {ti && <td className="px-4 py-3 text-slate-600">{c.tecnico?.nome ?? <span className="text-slate-500">—</span>}</td>}
                     <td className="px-4 py-3">
                       <PrazoSla criadoEm={c.criadoEm} prazo={c.prazoSolucao} status={c.status} resolvidoEm={c.resolvidoEm} compacto />
                     </td>

@@ -72,7 +72,7 @@ export default function MinhaConta() {
                   return (
                     <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
                       <Link to={`/patrimonio/${a.id}`} className="text-slate-800 hover:text-primaria">
-                        <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
+                        <span className="font-mono text-xs text-slate-500">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
                       </Link>
                       {termo && (
                         <Link to={`/termos/${termo.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:underline">

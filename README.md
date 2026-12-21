@@ -72,38 +72,84 @@ docker compose --profile prod up -d --build
 
 O sistema fica em `http://<servidor>:8080`.
 
-## Rodando na nuvem com Supabase (modo multi)
+## Colocando na nuvem (Render + Supabase, plano grátis)
 
-O Supabase entra como **banco (Postgres) e storage dos anexos**. O login continua sendo o do próprio sistema (e-mail/senha e AD opcional); o Supabase Auth não é usado.
+O sistema inteiro (front, API e tempo real) roda num **serviço só** no Render, usando a imagem do `Dockerfile` da raiz. O **Supabase** guarda o banco (Postgres) e os anexos (Storage). O login continua sendo o do próprio sistema (e-mail e senha); o Supabase Auth não é usado.
 
-1. **Crie o projeto** no Supabase, de preferência na região **São Paulo (sa-east-1)**.
-2. **Banco**: em *Connect*, copie a string do **Session pooler** (porta 5432, funciona em IPv4) e coloque em `DATABASE_URL`. A conexão direta (`db.<projeto>.supabase.co`) só funciona em IPv6, e o *Transaction pooler* (6543) é para funções serverless.
-3. **Anexos**: crie um bucket **privado** (ex.: `anexos`) em *Storage*. Em *Storage → S3 Configuration*, gere uma chave de acesso e copie o endpoint e a região.
-4. **Variáveis da API**:
+> **Região:** o Render não tem servidor no Brasil. Coloque o Supabase em **East US (North Virginia)** e o Render em **Virginia** (já está no `render.yaml`): API e banco ficam lado a lado e cada tela responde rápido. Os dados ficam nos EUA, o que vale conversar com a chefia/DTI antes de colocar dados reais (LGPD, transferência internacional).
 
-   ```bash
-   MODO_AMBIENTES=multi
-   DATABASE_URL=postgresql://postgres.<projeto>:<senha>@aws-0-sa-east-1.pooler.supabase.com:5432/postgres
-   JWT_SECRET=<valor longo e aleatório>
-   CHAVE_CRIPTOGRAFIA=<outro valor longo e aleatório>
-   ARMAZENAMENTO=s3
-   S3_ENDPOINT=https://<projeto>.storage.supabase.co/storage/v1/s3
-   S3_REGIAO=sa-east-1
-   S3_BUCKET=anexos
-   S3_CHAVE_ACESSO=<access key id>
-   S3_CHAVE_SECRETA=<secret access key>
-   ```
+### 1. Supabase (banco e anexos)
 
-5. **Suba a API** (ela cria as tabelas sozinha) e o front. Depois acesse `/criar-ambiente`.
+1. Crie uma conta em supabase.com e um projeto na região **East US (North Virginia)**. Anote a senha do banco.
+2. **Banco**: botão **Connect** → copie a string do **Session pooler** (porta 5432, funciona em IPv4) e troque `[YOUR-PASSWORD]` pela senha. A conexão direta (`db.<projeto>.supabase.co`) só funciona em IPv6, e o *Transaction pooler* (6543) não serve para este sistema.
+3. **Anexos**: em **Storage**, crie um bucket **privado** chamado `anexos`. Em **Storage → S3 Configuration**, gere uma chave de acesso e copie o **endpoint**, o **access key id** e o **secret access key**.
 
-Detalhes importantes:
+### 2. Render (o sistema)
+
+1. Crie uma conta em render.com entrando com o GitHub.
+2. **New → Blueprint**, escolha este repositório. O Render lê o `render.yaml` e pede os valores que faltam:
+   - `DATABASE_URL`: a string do Session pooler.
+   - `S3_ENDPOINT`, `S3_CHAVE_ACESSO`, `S3_CHAVE_SECRETA`: os da etapa 1.3.
+   - `CONTATO_RESPONSAVEL`: quem responde pela instalação, aparece nos termos e na política de privacidade (ex.: `Matheus Quaresma (seu-email@exemplo.com)`).
+   - `JWT_SECRET` e `CHAVE_CRIPTOGRAFIA` são gerados sozinhos. **Não troque depois**: trocar o JWT desloga todo mundo e trocar a chave obriga a redigitar as senhas de e-mail/AD salvas.
+3. **Apply**. O primeiro deploy leva alguns minutos; a própria API cria as tabelas no Supabase. O endereço fica como `https://helpdesk-ti-xxxx.onrender.com`.
+4. Abra o endereço, clique em **Criar meu ambiente**, crie o da sua organização (ex.: `pgm`) e passe o link `https://…onrender.com/entrar/pgm` para a equipe.
+
+Cada `git push` na `main` roda os testes no GitHub e, **se passarem**, o Render publica a versão nova sozinho (as migrations rodam ao iniciar).
+
+### 3. Despertador (evita a espera de 1 minuto)
+
+No plano grátis, o Render desliga o serviço depois de **15 minutos sem acesso**, e o próximo acesso leva cerca de 1 minuto. Para evitar:
+
+1. Crie uma conta gratuita em um serviço de ping agendado, como o **cron-job.org**.
+2. Crie uma tarefa que acesse `https://<seu-endereço>.onrender.com/api/saude` **a cada 10 minutos**.
+
+O `/api/saude` também consulta o banco, então o Supabase não é pausado por inatividade. Ligado o mês inteiro, o serviço usa cerca de 744 das **750 horas grátis por mês** do Render: não crie outro serviço grátis na mesma conta.
+
+### 4. Backup automático
+
+O workflow **Backup** (`.github/workflows/backup.yml`) copia todo dia o banco e os anexos, **criptografa** e guarda no GitHub por 30 dias. Para ativar, em *Settings → Secrets and variables → Actions* do repositório, crie:
+
+| Segredo | Valor |
+| --- | --- |
+| `BACKUP_DATABASE_URL` | a mesma string do Session pooler |
+| `BACKUP_SENHA` | senha longa (16+ caracteres) para criptografar. **Guarde fora do GitHub**: sem ela, o backup não abre |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGIAO` (`us-east-1`), `BACKUP_S3_BUCKET` (`anexos`), `BACKUP_S3_CHAVE_ACESSO`, `BACKUP_S3_CHAVE_SECRETA` | opcionais, para incluir os anexos |
+
+Depois, em *Actions → Backup → Run workflow*, rode uma vez para testar. O arquivo aparece em *Artifacts* da execução.
+
+**Restaurar** (num banco novo ou no mesmo):
+
+```bash
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass pass:'SUA_SENHA' -in helpdesk-AAAA-MM-DD.tar.gz.enc | tar -xz
+# 1) banco novo: suba a API uma vez apontando para ele (cria o papel helpdesk_app e as tabelas) e pare
+# 2) restaure por cima (cliente do Postgres 17):
+pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" banco.dump
+# 3) anexos (se o backup tiver):
+aws s3 sync anexos s3://anexos --endpoint-url "$S3_ENDPOINT"
+```
+
+### 5. Antes de abrir para outras equipes
+
+- Revise o texto dos **termos de uso** e da **política de privacidade** (`apps/web/src/paginas/Legal.tsx`, de preferência com o jurídico). Quem cria um ambiente precisa aceitá-los, e o aceite fica na auditoria com a versão (`VERSAO_TERMOS` em `apps/api/src/setup/setup.service.ts`: troque quando mudar o texto).
+- Ao hospedar dados de outras organizações, você passa a ser **operador** desses dados (LGPD).
+- Para fechar o cadastro, mude `CADASTRO_ABERTO` para `false` no Render.
+
+### Limites do plano grátis
+
+- **Render**: 512 MB de memória; dorme sem acesso (veja o despertador); arquivos locais somem a cada deploy (por isso os anexos ficam no Supabase).
+- **Supabase**: banco de 500 MB e 1 GB de arquivos; pausa o projeto depois de 1 semana sem uso (o despertador evita); sem backup baixável no plano grátis (por isso o workflow de backup).
+- **Login de rede (AD)** não funciona na nuvem, a menos que o AD esteja acessível pela internet (LDAPS). Use e-mail e senha.
+- **E-mail**: configure em *Configurações → E-mail* com um SMTP (ex.: uma conta Gmail com senha de app).
+
+Quando o uso crescer, o caminho é o plano pago do Render (sempre ligado) e o Pro do Supabase (sem pausa, backups diários).
+
+### Detalhes técnicos
 
 - **Isolamento**: a migration cria o papel `helpdesk_app`, e a API trabalha com ele. Cada requisição roda numa transação marcada com o ambiente do usuário, e as políticas de **Row Level Security** do Postgres recusam qualquer linha de outro ambiente, mesmo que o código tenha um erro. Em modo multi, **a API se recusa a subir** se o RLS não estiver completo.
 - **API REST automática do Supabase**: o sistema não usa. A migration tira o acesso dos papéis `anon` e `authenticated` às tabelas; se quiser, desligue também o *Data API* nas configurações do projeto.
-- **Cadastro aberto**: por padrão qualquer pessoa cria um ambiente (máximo de 5 tentativas por hora por IP). Para só você criar, use `CADASTRO_ABERTO=false` depois de criar os ambientes.
-- **Login de rede (AD) na nuvem**: só funciona se o servidor da API conseguir alcançar o AD da organização (VPN ou LDAPS exposto). Para quem não tem isso, e-mail e senha.
-- **Plano gratuito** do Supabase: bom para testar; ele pausa projetos parados e tem limite de espaço. Para uso real, plano pago e backups ativados.
-- **LGPD**: ao hospedar dados de outras organizações, você passa a ser operador desses dados. Tenha termos de uso e política de privacidade antes de abrir o cadastro ao público.
+- **Cadastro aberto**: no máximo 5 tentativas de criar ambiente por hora por IP. Atrás do proxy do Render, o IP real vem do cabeçalho `cf-connecting-ip` (`IP_CLIENTE_CABECALHO`).
+- **Variáveis** usadas pela imagem: `WEB_DIR` (pasta do front, já definida no `Dockerfile`), `CORS_ORIGENS` (só se o front ficar em outro endereço), `TRUST_PROXY`, `IP_CLIENTE_CABECALHO`, `CONTATO_RESPONSAVEL`, além das do `.env.example`.
 
 ### Etiquetas QR no modo multi
 
@@ -132,10 +178,16 @@ apps/
       organizacao/        unidades, setores e salas
       usuarios/           usuários, disponibilidade, senhas
       auditoria/          registro de todas as ações
+      chat/ comunicados/ incidentes/ tempo-real/   comunicação (Fase 4)
+      relatorios/ preventivas/ fornecedores/ horas/ plantas/ rotinas/   gestão (Fase 5)
   web/
     src/
-      paginas/            Painel, Chamados, Armário digital, Patrimônio, Licenças, Estoque, Configurações, Minha conta, Organização, Usuários, Clientes, Auditoria
-      componentes/        Layout e componentes de UI
+      paginas/            uma tela (ou grupo de telas) por arquivo, carregadas sob demanda
+      componentes/        Layout, gráficos e componentes de UI
+testes/                   testes de ponta a ponta (rodar.sh) e AD/SMTP falsos
+Dockerfile                imagem única da nuvem (a API entrega o front)
+render.yaml               blueprint do Render
+.github/workflows/        testes a cada push e backup diário
 ```
 
 ### Mudando o banco
@@ -284,6 +336,24 @@ A TI envia a imagem da planta de cada andar (PNG, JPG ou WebP) e **marca salas e
 
 De hora em hora a API fecha resolvidos não confirmados, abre as preventivas do dia e manda os avisos de contrato. Em **Configurações → Atendimento**, "Executar agora" roda na hora. Com mais de uma instância da API, deixe `ROTINAS=true` em uma só.
 
+## Testes
+
+`testes/` tem testes de ponta a ponta (mais de 450 verificações): sobem a API de verdade contra um Postgres de verdade, com AD e SMTP falsos, nos modos único e multi (inclusive o isolamento entre ambientes). Rodam no GitHub a cada push (`.github/workflows/testes.yml`), junto com a checagem de tipos, o build e a montagem da imagem da nuvem.
+
+Para rodar no Codespace (pare o `npm run dev:api` antes, porque usa a porta 3000):
+
+```bash
+npm run build -w apps/api
+cd testes && npm install && pip install pillow
+PGPASSWORD=helpdesk bash rodar.sh
+```
+
+Eles usam o banco `helpdesk_teste` (apagado e recriado a cada rodada), nunca o `helpdesk` de desenvolvimento.
+
+## Acessibilidade
+
+As telas principais passam na verificação automática do **axe** (WCAG 2.1 AA): contraste de texto, nomes acessíveis em campos e filtros, links distinguíveis sem depender da cor. As telas são carregadas sob demanda: o primeiro acesso baixa só o necessário.
+
 ## Princípios
 
 - **Disponibilidade é informada pela própria pessoa**, nunca rastreada.
@@ -299,6 +369,8 @@ De hora em hora a API fecha resolvidos não confirmados, abre as preventivas do 
 - [x] **Fase 3 — Recursos**: patrimônio com vida útil, termo de responsabilidade, licenças, estoque integrado aos chamados, garantias, importação de planilha, etiquetas QR (opcional)
 - [x] **Ambientes**: modo nuvem com vários ambientes isolados por RLS, cadastro público, Supabase (banco + storage S3)
 - [x] **Fase 4 — Comunicação**: chat em tempo real (canais, mensagens diretas, arquivos), comunicados com confirmação de leitura, incidente em massa, chamado e sino ao vivo
+- [x] **Nuvem**: um serviço só no Render (front + API + tempo real) com Supabase, despertador, backup diário criptografado, termos de uso e privacidade
+- [x] **Acabamento**: telas sob demanda, revisão de acessibilidade, testes automáticos no GitHub
 - [x] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
 
 ## Licença

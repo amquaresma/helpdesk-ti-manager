@@ -47,7 +47,7 @@ export function PrazoSla({
 }) {
   const fim = new Date(prazo).getTime();
   if (!STATUS_ABERTOS.includes(status)) {
-    if (!resolvidoEm) return <span className="text-xs text-slate-400">—</span>;
+    if (!resolvidoEm) return <span className="text-xs text-slate-500">—</span>;
     const noPrazo = new Date(resolvidoEm).getTime() <= fim;
     return (
       <span className={`inline-flex items-center gap-1 text-xs ${noPrazo ? 'text-emerald-700' : 'text-red-600'}`}>
@@ -59,7 +59,7 @@ export function PrazoSla({
   const restante = fim - Date.now();
   const estourado = restante < 0;
   const apertado = !estourado && restante < (fim - inicio) * 0.25;
-  const cor = estourado ? 'text-red-600 font-medium' : apertado ? 'text-amber-600' : 'text-slate-500';
+  const cor = estourado ? 'text-red-600 font-medium' : apertado ? 'text-amber-700' : 'text-slate-500';
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap text-xs ${cor}`} title={`Prazo de solução: ${dataHora(prazo)}`}>
       <AlarmClock size={13} />

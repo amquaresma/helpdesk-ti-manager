@@ -197,7 +197,7 @@ export default function Chamado() {
           <PrazoSla criadoEm={c.criadoEm} prazo={c.prazoSolucao} status={c.status} resolvidoEm={c.resolvidoEm} />
         </div>
         <h1 className="mt-2 text-2xl font-semibold text-slate-900">
-          <span className="text-slate-400">#{c.numero}</span> {c.titulo}
+          <span className="text-slate-500">#{c.numero}</span> {c.titulo}
         </h1>
         <p className="mt-1 text-sm text-slate-500">
           Aberto por {c.solicitante.nome} {relativo(c.criadoEm)} · {dataHora(c.criadoEm)}
@@ -267,7 +267,7 @@ export default function Chamado() {
               </div>
             )}
             <p className="text-sm text-slate-600">
-              <RefreshCcw size={14} className="mr-1 inline text-slate-400" />
+              <RefreshCcw size={14} className="mr-1 inline text-slate-500" />
               Já tentou reiniciar: <strong>{NOMES_REINICIAR[c.tentouReiniciar]}</strong>
             </p>
             <ListaAnexos anexos={anexosDoChamado} />
@@ -292,6 +292,7 @@ export default function Chamado() {
             <Cartao className={`p-4 ${interna ? 'border-amber-300 bg-amber-50/40' : ''}`}>
               <form onSubmit={responder} className="space-y-3">
                 <textarea
+                  aria-label="Mensagem"
                   rows={3}
                   className={classeTexto}
                   placeholder={interna ? 'Nota interna — só a equipe de TI vê' : 'Escreva uma mensagem…'}
@@ -364,13 +365,13 @@ export default function Chamado() {
 
           <Cartao className="divide-y divide-slate-100 text-sm">
             <Linha rotulo="Solicitante">
-              <p className="flex items-center gap-1.5 font-medium text-slate-900"><User size={14} className="text-slate-400" /> {c.solicitante.nome}</p>
+              <p className="flex items-center gap-1.5 font-medium text-slate-900"><User size={14} className="text-slate-500" /> {c.solicitante.nome}</p>
               <p className="text-xs text-slate-500">{[c.solicitante.cargo, c.solicitante.email, c.solicitante.telefone].filter(Boolean).join(' · ')}</p>
             </Linha>
             {(c.setor || c.sala) && (
               <Linha rotulo="Local">
                 <p className="flex items-center gap-1.5 text-slate-700">
-                  <MapPin size={14} className="text-slate-400" />
+                  <MapPin size={14} className="text-slate-500" />
                   {[c.setor?.unidade.nome, c.setor?.nome, c.sala?.nome].filter(Boolean).join(' · ')}
                 </p>
               </Linha>
@@ -378,7 +379,7 @@ export default function Chamado() {
             {!c.cliente.principal && <Linha rotulo="Cliente"><p className="text-slate-700">{c.cliente.nome}</p></Linha>}
             <Linha rotulo="Técnico">
               {gestorTi && aberto ? (
-                <Selecao value={c.tecnicoId ?? ''} onChange={(e) => e.target.value && executar(() => api(`/chamados/${id}/atribuir`, { metodo: 'POST', corpo: { tecnicoId: e.target.value } }))}>
+                <Selecao aria-label="Técnico" value={c.tecnicoId ?? ''} onChange={(e) => e.target.value && executar(() => api(`/chamados/${id}/atribuir`, { metodo: 'POST', corpo: { tecnicoId: e.target.value } }))}>
                   <option value="">Ninguém ainda</option>
                   {equipe.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
                 </Selecao>
@@ -388,7 +389,7 @@ export default function Chamado() {
             </Linha>
             <Linha rotulo="Criticidade">
               {ti && !encerrado ? (
-                <Selecao value={c.criticidade} onChange={(e) => executar(() => api(`/chamados/${id}`, { metodo: 'PATCH', corpo: { criticidade: e.target.value } }))}>
+                <Selecao aria-label="Criticidade" value={c.criticidade} onChange={(e) => executar(() => api(`/chamados/${id}`, { metodo: 'PATCH', corpo: { criticidade: e.target.value } }))}>
                   {(Object.keys(CRITICIDADES) as Criticidade[]).map((k) => <option key={k} value={k}>{CRITICIDADES[k].nome}</option>)}
                 </Selecao>
               ) : (
@@ -397,7 +398,7 @@ export default function Chamado() {
             </Linha>
             <Linha rotulo="Categoria">
               {ti && !encerrado ? (
-                <Selecao value={c.categoria?.id ?? ''} onChange={(e) => executar(() => api(`/chamados/${id}`, { metodo: 'PATCH', corpo: { categoriaId: e.target.value || null } }))}>
+                <Selecao aria-label="Categoria" value={c.categoria?.id ?? ''} onChange={(e) => executar(() => api(`/chamados/${id}`, { metodo: 'PATCH', corpo: { categoriaId: e.target.value || null } }))}>
                   <option value="">Sem categoria</option>
                   {categorias.map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
                 </Selecao>
@@ -441,7 +442,7 @@ export default function Chamado() {
                 </div>
               ) : (
                 <div className="relative">
-                  <Entrada placeholder="Ligar equipamento (AT-12, série…)" value={buscaAtivo} onChange={(e) => setBuscaAtivo(e.target.value)} />
+                  <Entrada aria-label="Ligar equipamento" placeholder="Ligar equipamento (AT-12, série…)" value={buscaAtivo} onChange={(e) => setBuscaAtivo(e.target.value)} />
                   {ativosAchados.length > 0 && (
                     <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
                       {ativosAchados.map((a) => (
@@ -453,7 +454,7 @@ export default function Chamado() {
                               setBuscaAtivo('');
                             }}
                           >
-                            <span className="font-mono text-xs text-slate-400">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
+                            <span className="font-mono text-xs text-slate-500">{codigoAtivo(a.codigo)}</span> {descricaoAtivo(a)}
                           </button>
                         </li>
                       ))}
@@ -472,14 +473,14 @@ export default function Chamado() {
                   {pecas.map((p) => (
                     <li key={p.id} className="flex justify-between gap-2">
                       <Link to={`/estoque/${p.item.id}`} className="text-slate-800 hover:text-primaria">{Math.abs(p.quantidade)} {p.item.unidade} · {p.item.nome}</Link>
-                      <span className="text-xs text-slate-400">{p.usuario?.nome.split(' ')[0]}</span>
+                      <span className="text-xs text-slate-500">{p.usuario?.nome.split(' ')[0]}</span>
                     </li>
                   ))}
                 </ul>
               )}
               {!encerrado && (
                 <form onSubmit={usarPeca} className="space-y-2">
-                  <Selecao value={peca.itemId} onChange={(e) => setPeca({ ...peca, itemId: e.target.value })}>
+                  <Selecao aria-label="Peça do estoque" value={peca.itemId} onChange={(e) => setPeca({ ...peca, itemId: e.target.value })}>
                     <option value="">Usar peça do estoque…</option>
                     {itensEstoque.map((i) => (
                       <option key={i.id} value={i.id} disabled={i.quantidade === 0}>{i.nome} ({i.quantidade} {i.unidade})</option>
@@ -487,7 +488,7 @@ export default function Chamado() {
                   </Selecao>
                   {peca.itemId && (
                     <div className="flex gap-2">
-                      <Entrada type="number" min={1} value={peca.quantidade} onChange={(e) => setPeca({ ...peca, quantidade: e.target.value })} className="w-20" />
+                      <Entrada type="number" aria-label="Quantidade" min={1} value={peca.quantidade} onChange={(e) => setPeca({ ...peca, quantidade: e.target.value })} className="w-20" />
                       <Botao type="submit" className="flex-1">Dar baixa</Botao>
                     </div>
                   )}
@@ -518,7 +519,7 @@ export default function Chamado() {
               </ul>
               {ti && (
                 <div className="relative mt-2">
-                  <Entrada placeholder="Vincular procedimento…" value={buscaArtigo} onChange={(e) => setBuscaArtigo(e.target.value)} />
+                  <Entrada aria-label="Vincular procedimento" placeholder="Vincular procedimento…" value={buscaArtigo} onChange={(e) => setBuscaArtigo(e.target.value)} />
                   {artigosEncontrados.length > 0 && (
                     <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
                       {artigosEncontrados.map((a) => (
@@ -625,7 +626,7 @@ function LigarAIncidente({ chamadoId, aoLigar }: { chamadoId: string; aoLigar: (
   if (!ativos.length) return null;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-      <Siren size={16} className="text-slate-400" />
+      <Siren size={16} className="text-slate-500" />
       <span className="text-slate-600">É o mesmo problema de um incidente em andamento?</span>
       <select value={escolhido} onChange={(e) => setEscolhido(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 py-1">
         <option value="">Escolha o incidente…</option>

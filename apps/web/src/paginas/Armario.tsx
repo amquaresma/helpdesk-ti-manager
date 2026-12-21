@@ -39,7 +39,7 @@ export default function Armario() {
 
       <div className="mb-4 flex flex-wrap gap-3">
         <div className="relative min-w-64 flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
           <Entrada placeholder="Buscar: impressora, VPN, senha…" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
         </div>
         {ti && (
@@ -91,7 +91,7 @@ export default function Armario() {
                 </div>
                 <h3 className="font-medium text-slate-900">{a.titulo}</h3>
                 {a.resumo && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{a.resumo}</p>}
-                <p className="mt-auto flex items-center gap-3 pt-4 text-xs text-slate-400">
+                <p className="mt-auto flex items-center gap-3 pt-4 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1"><Eye size={12} /> {a.visualizacoes}</span>
                   <span>v{a.versao}</span>
                   <span>atualizado {relativo(a.atualizadoEm)}{a.atualizadoPor ? ` por ${a.atualizadoPor.nome.split(' ')[0]}` : ''}</span>

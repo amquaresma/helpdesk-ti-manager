@@ -89,7 +89,7 @@ export default function Organizacao() {
                 <div key={u.id} className="px-5 py-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <MapPin size={16} className="text-slate-400" />
+                      <MapPin size={16} className="text-slate-500" />
                       <span className="font-medium text-slate-900">{u.nome}</span>
                       {u.endereco && <span className="text-xs text-slate-500">{u.endereco}</span>}
                     </div>
@@ -100,7 +100,7 @@ export default function Organizacao() {
                       <div key={s.id} className="rounded-lg bg-slate-50 px-3 py-2">
                         <div className="flex items-center justify-between">
                           <span className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                            <Layers size={14} className="text-slate-400" /> {s.nome}
+                            <Layers size={14} className="text-slate-500" /> {s.nome}
                           </span>
                           <BotaoAdd n={{ tipo: 'sala', setorId: s.id }} rotulo="Sala" />
                         </div>
@@ -109,7 +109,7 @@ export default function Organizacao() {
                             {s.salas.map((sala) => (
                               <span key={sala.id} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600">
                                 <DoorOpen size={12} /> {sala.nome}
-                                {sala.andar && <span className="text-slate-400"><ChevronRight size={10} className="inline" />{sala.andar} andar</span>}
+                                {sala.andar && <span className="text-slate-500"><ChevronRight size={10} className="inline" />{sala.andar} andar</span>}
                               </span>
                             ))}
                           </div>

@@ -1,3 +1,4 @@
+import { RodapeLegal } from './Legal';
 import { FormEvent, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { lerAmbienteSalvo } from '../api';
@@ -50,6 +51,7 @@ export default function EscolherAmbiente() {
             <Link to="/criar-ambiente" className="font-medium text-primaria hover:underline">Criar meu ambiente</Link>
           </p>
         )}
+        <RodapeLegal />
       </Cartao>
     </div>
   );

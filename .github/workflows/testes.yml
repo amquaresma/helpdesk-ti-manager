@@ -1,0 +1,105 @@
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Tipos, build e testes de ponta a ponta
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: helpdesk
+          POSTGRES_PASSWORD: helpdesk
+          POSTGRES_DB: helpdesk
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U helpdesk"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: helpdesk
+      PGPASSWORD: helpdesk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            testes/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: |
+          npm ci
+          npm ci --prefix testes
+          pip install pillow
+
+      - name: Checagem de tipos
+        run: |
+          npx tsc --noEmit -p apps/api/tsconfig.json
+          npx tsc --noEmit -p apps/web/tsconfig.json
+
+      - name: Build
+        run: npm run build
+
+      - name: Testes de ponta a ponta (API + Postgres)
+        run: bash testes/rodar.sh
+
+      - name: Log da API (se falhar)
+        if: failure()
+        run: tail -200 /tmp/helpdesk-teste-api.log || true
+
+  imagem:
+    name: Imagem da nuvem (Dockerfile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: helpdesk
+          POSTGRES_PASSWORD: helpdesk
+          POSTGRES_DB: helpdesk
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U helpdesk"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Montar a imagem
+        run: docker build -t helpdesk-nuvem .
+
+      - name: Subir e conferir
+        run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgresql://helpdesk:helpdesk@localhost:5432/helpdesk \
+            -e JWT_SECRET=segredo-so-para-o-teste-de-fumaca -e MODO_AMBIENTES=multi -e PORT=3000 \
+            helpdesk-nuvem
+          for i in $(seq 1 60); do curl -sf localhost:3000/api/saude && break; sleep 1; done
+          curl -sf localhost:3000/api/saude
+          curl -sf localhost:3000/ | grep -q '<div id="root">'
+          curl -sf localhost:3000/criar-ambiente | grep -q '<div id="root">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/assets/nao-existe.js)" = 404
+          echo "Imagem ok."
+
+      - name: Log do container (se falhar)
+        if: failure()
+        run: docker logs app || true
