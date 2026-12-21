@@ -134,8 +134,14 @@ function AbaAtendimento() {
   async function executarAgora() {
     setMsgDias(null);
     try {
-      const r = await api<{ fechados: number }>('/chamados/rotinas/fechar-resolvidos', { metodo: 'POST' });
-      setMsgDias({ ok: true, texto: r.fechados ? `${r.fechados} chamado(s) fechado(s) agora.` : 'Nenhum chamado para fechar agora.' });
+      const r = await api<{ fechados: number; preventivas: number; contratos: { avisos: number; renovados: number } }>('/rotinas/executar', { metodo: 'POST' });
+      const partes = [
+        r.fechados && `${r.fechados} chamado(s) fechado(s)`,
+        r.preventivas && `${r.preventivas} preventiva(s) aberta(s)`,
+        r.contratos.avisos && `${r.contratos.avisos} aviso(s) de contrato`,
+        r.contratos.renovados && `${r.contratos.renovados} contrato(s) renovado(s)`,
+      ].filter(Boolean);
+      setMsgDias({ ok: true, texto: partes.length ? `Feito: ${partes.join(', ')}.` : 'Rotinas executadas: nada pendente agora.' });
     } catch (e) {
       setMsgDias({ ok: false, texto: (e as Error).message });
     }

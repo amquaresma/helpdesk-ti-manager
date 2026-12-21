@@ -4,6 +4,7 @@ import { useEvento, useTempoReal } from '../tempoReal';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, enviarArquivos } from '../api';
 import { ListaAnexos, SeletorArquivos } from '../componentes/anexos';
+import { ChecklistPreventiva, EscalacoesChamado, HorasDoChamado } from '../componentes/chamadoGestao';
 import { dataHora, PrazoSla, relativo, SeloCriticidade, SeloStatusChamado } from '../componentes/chamados';
 import { Alerta, Botao, Cartao, Entrada, Modal, Selecao } from '../componentes/ui';
 import { useSessao } from '../sessao';
@@ -272,6 +273,8 @@ export default function Chamado() {
             <ListaAnexos anexos={anexosDoChamado} />
           </Cartao>
 
+          <ChecklistPreventiva c={c} aberto={aberto} executar={executar} />
+
           {/* Linha do tempo */}
           <div>
             <h2 className="mb-3 font-semibold text-slate-900">Histórico</h2>
@@ -492,6 +495,9 @@ export default function Chamado() {
               )}
             </Cartao>
           )}
+
+          {ti && <EscalacoesChamado c={c} aberto={aberto} executar={executar} />}
+          {ti && <HorasDoChamado c={c} recarregar={carregar} />}
 
           {(c.artigos.length > 0 || ti) && (
             <Cartao className="p-4">

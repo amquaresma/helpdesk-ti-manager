@@ -13,7 +13,7 @@ import { criarCanaisPadrao, incluirEmCanaisAutomaticos } from '../chat/canais-pa
 import { CATEGORIAS_PADRAO, SLA_PADRAO } from './dados-padrao';
 import * as schema from './schema';
 
-const { artigos, artigoVersoes, ativoHistorico, ativos, categorias, chamados, clientes, ambientes, slaCriticidade, estoqueMovimentacoes, interacoes, itensEstoque, licencaAtivos, licencas, salas, setores, unidades, usuarios, conversas, mensagens, comunicados, comunicadoLeituras, incidentes, incidenteAtualizacoes } = schema;
+const { artigos, artigoVersoes, ativoHistorico, ativos, categorias, chamados, clientes, ambientes, slaCriticidade, estoqueMovimentacoes, interacoes, itensEstoque, licencaAtivos, licencas, salas, setores, unidades, usuarios, conversas, mensagens, comunicados, comunicadoLeituras, incidentes, incidenteAtualizacoes, fornecedores, contratos, contratoVinculos, escalacoes, planosPreventiva, apontamentos } = schema;
 
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -217,6 +217,58 @@ async function main() {
         { incidenteId: inc.id, autorId: pessoa('rafael@demo.local').id, status: 'IDENTIFICADO', texto: 'Roteador da filial superaquecendo. Trocando por um reserva do estoque.', criadoEm: minutos(15) },
       ]);
       if (internetFilial) await tx.update(chamados).set({ incidenteId: inc.id }).where(eq(chamados.id, internetFilial));
+
+      // ---------- Fase 5: histórico para os relatórios ----------
+      const dia = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+      const historico = [
+        ['Mouse parou de funcionar', 'Computadores', 'BAIXA', 'joao@demo.local', 'lucas@demo.local', 27, 2, 5],
+        ['Esqueci a senha do e-mail', 'Acessos', 'MEDIA', 'joao@demo.local', 'lucas@demo.local', 24, 0.5, 5],
+        ['Notebook não liga', 'Computadores', 'ALTA', 'juliana@demo.local', 'ana@demo.local', 21, 6, 4],
+        ['Instalar leitor de PDF', 'Sistemas', 'BAIXA', 'joao@demo.local', 'lucas@demo.local', 18, 3, null],
+        ['Impressora imprimindo manchado', 'Impressoras', 'MEDIA', 'juliana@demo.local', 'ana@demo.local', 14, 30, 3],
+        ['Wi-Fi não conecta na sala 01', 'Rede', 'MEDIA', 'joao@demo.local', 'rafael@demo.local', 10, 4, 5],
+        ['Acesso ao sistema de folha', 'Acessos', 'ALTA', 'juliana@demo.local', 'lucas@demo.local', 6, 1, 4],
+        ['Teclado com teclas falhando', 'Computadores', 'BAIXA', 'joao@demo.local', 'ana@demo.local', 3, 5, null],
+      ] as const;
+      for (const [titulo, categoria, criticidade, sol, tec, diasAtras, horasSolucao, nota] of historico) {
+        const criadoEm = new Date(Date.now() - diasAtras * 864e5);
+        const resolvidoEm = new Date(criadoEm.getTime() + horasSolucao * hora);
+        const s = pessoa(sol);
+        const [c] = await tx.insert(chamados).values({
+          titulo, descricao: titulo + '.', criticidade, categoriaId: cat(categoria), tentouReiniciar: 'SIM', clienteId: cliente.id,
+          solicitanteId: s.id, abertoPorId: s.id, setorId: s.setorId, salaId: s.salaId, tecnicoId: pessoa(tec).id,
+          status: 'FECHADO', criadoEm, primeiraRespostaEm: new Date(criadoEm.getTime() + 0.25 * hora), resolvidoEm, fechadoEm: new Date(resolvidoEm.getTime() + 2 * hora),
+          prazoResposta: new Date(criadoEm.getTime() + hora), prazoSolucao: new Date(criadoEm.getTime() + (criticidade === 'ALTA' ? 8 : criticidade === 'MEDIA' ? 24 : 72) * hora),
+          avaliacaoNota: nota,
+        }).returning();
+        await tx.insert(interacoes).values({ chamadoId: c.id, autorId: s.id, tipo: 'SISTEMA', texto: 'Chamado aberto', criadoEm });
+        await tx.insert(apontamentos).values({ chamadoId: c.id, clienteId: cliente.id, tecnicoId: pessoa(tec).id, data: resolvidoEm.toISOString().slice(0, 10), minutos: Math.min(240, Math.max(15, Math.round(horasSolucao * 20))), descricao: 'Atendimento: ' + titulo.toLowerCase() });
+      }
+
+      // ---------- Fase 5: fornecedores, contratos e escalação ----------
+      const [operadora, locadora] = await tx.insert(fornecedores).values([
+        { nome: 'Conecta Telecom', servicos: 'Link de internet dedicado', telefone: '0800 000 0000', suporte: '0800 000 0000 (24 h) · informar o código do circuito', contatoNome: 'Gerente de conta' },
+        { nome: 'Imprime Bem Locações', servicos: 'Locação e manutenção de impressoras', email: 'suporte@imprimebem.exemplo', telefone: '(11) 4000-0000', suporte: 'suporte@imprimebem.exemplo' },
+      ]).returning();
+      const responsavel = pessoa('carlos@demo.local').id;
+      const [link, locacao] = await tx.insert(contratos).values([
+        { fornecedorId: operadora.id, titulo: 'Link dedicado 200 Mb — Filial', numero: 'CT-2025-014', tipo: 'TELECOM', valorMensal: '499.90', inicio: dia(-340), fim: dia(25), avisoDias: 30, slaHoras: 6, responsavelId: responsavel },
+        { fornecedorId: locadora.id, titulo: 'Locação de impressoras', numero: 'LOC-88', tipo: 'LOCACAO', valorMensal: '890.00', inicio: dia(-200), fim: dia(530), renovacaoAutomatica: true, slaHoras: 24, responsavelId: responsavel },
+      ]).returning();
+      await tx.insert(contratoVinculos).values({ contratoId: locacao.id, ativoId: impressora.id });
+      if (internetFilial) {
+        await tx.insert(escalacoes).values({ chamadoId: internetFilial, fornecedorId: operadora.id, contratoId: link.id, protocolo: '2026-778812', abertoEm: minutos(100), autorId: pessoa('rafael@demo.local').id });
+      }
+
+      // ---------- Fase 5: preventiva e horas ----------
+      await tx.insert(planosPreventiva).values({
+        titulo: 'Limpeza e revisão dos notebooks', tipoAtivo: 'Notebook', clienteId: cliente.id, frequencia: 'MESES', intervalo: 6,
+        proximaEm: dia(10), antecedenciaDias: 3, criticidade: 'BAIXA', categoriaId: cat('Computadores'), tecnicoId: pessoa('ana@demo.local').id,
+        instrucoes: 'Agende com o usuário. Leve pincel, ar comprimido e pasta térmica.',
+        checklist: ['Limpeza interna (ventoinha e dissipador)', 'Verificar saúde do SSD', 'Windows Update e antivírus em dia', 'Conferir etiqueta de patrimônio'],
+        criadoPorId: responsavel,
+      });
+      await tx.insert(apontamentos).values({ clienteId: cliente.id, tecnicoId: pessoa('rafael@demo.local').id, data: dia(-2), minutos: 120, descricao: 'Organização do rack da Sala de TI' });
     });
 
     console.log('Seed concluído. Login: admin@demo.local / senha1234');

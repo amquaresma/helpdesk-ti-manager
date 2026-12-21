@@ -16,7 +16,9 @@ import { dataHora, SeloStatusChamado } from '../componentes/chamados';
 import { Alerta, Botao, Cartao, Modal } from '../componentes/ui';
 import { useSessao } from '../sessao';
 import { Ativo as TAtivo, codigoAtivo, dataBr, descricaoAtivo, EQUIPE_TI, HistoricoAtivo, reais } from '../tipos';
+import { SeloSituacao } from './Fornecedores';
 import { Garantia, SeloAtivo } from './Patrimonio';
+import { LinkNaPlanta } from './Plantas';
 
 const ICONES: Record<HistoricoAtivo['tipo'], typeof Wrench> = {
   CADASTRO: PlusCircle,
@@ -247,8 +249,10 @@ export default function Ativo() {
               <p className="text-xs uppercase tracking-wide text-slate-500">Local</p>
               <p className="text-slate-800">{[a.setor?.unidade.nome, a.setor?.nome, a.sala?.nome].filter(Boolean).join(' · ') || '—'}</p>
               {!a.cliente.principal && <p className="text-xs text-slate-500">Cliente: {a.cliente.nome}</p>}
+              <div className="mt-1"><LinkNaPlanta ativoId={a.id} /></div>
             </div>
           </Cartao>
+          {ti && <ContratosDoAtivo ativoId={a.id} />}
           {ti && a.responsavel && (
             <Botao variante="secundario" className="w-full" onClick={() => executar(() => api(`/ativos/${id}/termo`, { metodo: 'POST' }))}>
               <FileSignature size={15} /> {termoPendente ? 'Gerar novo termo' : 'Gerar termo de responsabilidade'}
@@ -289,5 +293,33 @@ function Info({ rotulo, children }: { rotulo: string; children: ReactNode }) {
       <p className="text-xs uppercase tracking-wide text-slate-500">{rotulo}</p>
       <p className="text-slate-800">{children}</p>
     </div>
+  );
+}
+
+type ContratoDoAtivo = { id: string; titulo: string; fim: string | null; slaHoras: number | null; situacao: 'AGENDADO' | 'VIGENTE' | 'VENCENDO' | 'VENCIDO' | 'ENCERRADO'; fornecedor: string; suporte: string | null; telefone: string | null };
+
+/** Contratos que cobrem o equipamento (manutenção, locação, garantia estendida…). */
+function ContratosDoAtivo({ ativoId }: { ativoId: string }) {
+  const [lista, setLista] = useState<ContratoDoAtivo[] | null>(null);
+  useEffect(() => {
+    api<ContratoDoAtivo[]>(`/contratos/de-ativo/${ativoId}`).then(setLista).catch(() => setLista([]));
+  }, [ativoId]);
+  if (!lista?.length) return null;
+  return (
+    <Cartao className="p-4 text-sm">
+      <p className="mb-2 text-xs uppercase tracking-wide text-slate-500">Contratos</p>
+      <ul className="space-y-3">
+        {lista.map((c) => (
+          <li key={c.id}>
+            <div className="flex items-start justify-between gap-2">
+              <Link to={`/contratos/${c.id}`} className="font-medium text-primaria hover:underline">{c.titulo}</Link>
+              <SeloSituacao s={c.situacao} />
+            </div>
+            <p className="text-xs text-slate-500">{c.fornecedor}{c.fim && ` · até ${dataBr(c.fim)}`}{c.slaHoras != null && ` · SLA ${c.slaHoras} h`}</p>
+            {(c.suporte || c.telefone) && <p className="text-xs text-slate-500">Suporte: {[c.suporte, c.telefone].filter(Boolean).join(' · ')}</p>}
+          </li>
+        ))}
+      </ul>
+    </Cartao>
   );
 }

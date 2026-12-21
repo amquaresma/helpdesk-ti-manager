@@ -22,6 +22,8 @@ import {
   StatusChamado,
   tipoInteracao,
   usuarios,
+  escalacoes,
+  apontamentos,
 } from '../db/schema';
 import { NotificacoesService } from '../notificacoes/notificacoes.module';
 import { OrganizacaoService } from '../organizacao/organizacao.service';
@@ -195,6 +197,15 @@ export class ChamadosService {
         sala: { columns: { id: true, nome: true, andar: true } },
         ativo: { columns: { id: true, codigo: true, tipo: true, marca: true, modelo: true, patrimonio: true, numeroSerie: true, hostname: true } },
         incidente: { columns: { id: true, titulo: true, status: true } },
+        preventiva: { columns: { id: true, titulo: true } },
+        escalacoes: {
+          orderBy: asc(escalacoes.abertoEm),
+          with: { fornecedor: { columns: { id: true, nome: true, suporte: true } }, contrato: { columns: { id: true, titulo: true, slaHoras: true } } },
+        },
+        apontamentos: {
+          orderBy: asc(apontamentos.data),
+          with: { tecnico: { columns: { id: true, nome: true } } },
+        },
         interacoes: {
           where: ti ? undefined : ne(interacoes.tipo, 'NOTA_INTERNA'),
           orderBy: asc(interacoes.criadoEm),
@@ -212,6 +223,9 @@ export class ChamadosService {
     this.validarAcesso(chamado, u);
 
     if (!ti) {
+      // escalação para fornecedor e horas são assunto interno da TI
+      chamado.escalacoes = [];
+      chamado.apontamentos = [];
       // esconde anexos de notas internas e artigos só da equipe
       const visiveis = new Set(chamado.interacoes.map((i) => i.id));
       chamado.anexos = chamado.anexos.filter((a) => !a.interacaoId || visiveis.has(a.interacaoId));
@@ -437,6 +451,18 @@ export class ChamadosService {
     await this.db.transaction(async (tx) => {
       await tx.update(chamados).set(mudancas).where(eq(chamados.id, id));
       await this.interagir(tx, id, u.id, 'STATUS', texto ?? null, { de, para, frase });
+      // Preventiva concluída: fica na vida útil do equipamento
+      if (para === 'RESOLVIDO' && chamado.preventivaId && chamado.ativoId) {
+        const itens = chamado.checklist ?? [];
+        const feitos = itens.filter((i) => i.feito).length;
+        await tx.insert(ativoHistorico).values({
+          ativoId: chamado.ativoId,
+          tipo: 'MANUTENCAO',
+          texto: `Manutenção preventiva concluída (chamado #${chamado.numero})${itens.length ? ` · checklist ${feitos}/${itens.length}` : ''}${texto ? `: ${texto}` : ''}`,
+          autorId: u.id,
+          chamadoId: id,
+        });
+      }
     });
 
     // Efeitos colaterais
@@ -699,6 +725,18 @@ export class ChamadosService {
     if (c.solicitanteId === u.id) return;
     if (u.perfil === 'GESTOR' && c.clienteId === u.clienteId) return;
     throw new ForbiddenException('Você não tem acesso a este chamado');
+  }
+
+  /** Marca/desmarca um item do checklist (preventiva). */
+  async marcarChecklist(id: string, indice: number, feito: boolean, u: UsuarioAutenticado) {
+    this.exigirTi(u);
+    const chamado = await this.buscar(id);
+    const itens = [...(chamado.checklist ?? [])];
+    if (!itens[indice]) throw new NotFoundException('Item do checklist não encontrado');
+    if (!STATUS_ABERTOS.includes(chamado.status)) throw new BadRequestException('Chamado já concluído');
+    itens[indice] = { ...itens[indice], feito, feitoPor: feito ? u.nome : null, feitoEm: feito ? new Date().toISOString() : null };
+    await this.db.update(chamados).set({ checklist: itens }).where(eq(chamados.id, id));
+    return this.detalhar(id, u);
   }
 
   private exigirTi(u: UsuarioAutenticado) {

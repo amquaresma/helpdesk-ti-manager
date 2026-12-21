@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
@@ -15,7 +16,13 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { LIMITE_ARQUIVO, MAX_ARQUIVOS } from '../anexos/anexos.module';
+import { IsBoolean } from 'class-validator';
 import { ChamadoAoVivoInterceptor } from './chamado-ao-vivo.interceptor';
+
+class MarcarChecklistDto {
+  @IsBoolean()
+  feito: boolean;
+}
 import { Perfis, UsuarioAtual } from '../common/decorators';
 import { UsuarioAutenticado } from '../common/tipos';
 import {
@@ -30,7 +37,6 @@ import {
   VincularArtigoDto,
 } from './chamados.dto';
 import { ChamadosService, Fila } from './chamados.service';
-import { RotinasService } from './rotinas.service';
 import { SlaService } from './sla.service';
 
 const FILAS: Fila[] = ['abertos', 'meus', 'sem_tecnico', 'atrasados', 'concluidos', 'todos'];
@@ -41,7 +47,6 @@ export class ChamadosController {
   constructor(
     private readonly chamados: ChamadosService,
     private readonly sla: SlaService,
-    private readonly rotinas: RotinasService,
   ) {}
 
   // ---------- SLA ----------
@@ -55,15 +60,6 @@ export class ChamadosController {
   @Put('sla')
   atualizarSla(@Body() dto: AtualizarSlaDto, @UsuarioAtual() u: UsuarioAutenticado) {
     return this.sla.atualizar(dto, u.id);
-  }
-
-  // ---------- Rotinas ----------
-
-  /** Roda agora o fechamento automático (normalmente roda de hora em hora). */
-  @Perfis('ADMIN', 'GESTOR_TI')
-  @Post('chamados/rotinas/fechar-resolvidos')
-  async fecharResolvidos() {
-    return { fechados: await this.rotinas.executarNoAmbiente() };
   }
 
   // ---------- Chamados ----------
@@ -169,6 +165,16 @@ export class ChamadosController {
     @UsuarioAtual() u: UsuarioAutenticado,
   ) {
     return this.chamados.anexar(id, arquivos, dto.interacaoId, u);
+  }
+
+  @Patch('chamados/:id/checklist/:indice')
+  marcarChecklist(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('indice', ParseIntPipe) indice: number,
+    @Body() dto: MarcarChecklistDto,
+    @UsuarioAtual() u: UsuarioAutenticado,
+  ) {
+    return this.chamados.marcarChecklist(id, indice, dto.feito, u);
   }
 
   @Post('chamados/:id/artigos')

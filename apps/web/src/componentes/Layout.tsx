@@ -1,6 +1,12 @@
 import {
+  BarChart3,
   BookOpen,
   Boxes,
+  CalendarClock,
+  Clock,
+  FileText,
+  Map as MapaIcone,
+  Truck,
   KeyRound,
   Briefcase,
   Building2,
@@ -33,21 +39,54 @@ interface ItemMenu {
   soMsp?: boolean;
 }
 
-const MENU: ItemMenu[] = [
-  { rotulo: 'Painel', para: '/', icone: LayoutDashboard },
-  { rotulo: 'Chamados', para: '/chamados', icone: Ticket },
-  { rotulo: 'Armário digital', para: '/armario', icone: BookOpen },
-  { rotulo: 'Patrimônio', para: '/patrimonio', icone: Monitor },
-  { rotulo: 'Estoque', para: '/estoque', icone: Boxes, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO'] },
-  { rotulo: 'Licenças', para: '/licencas', icone: KeyRound, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO'] },
-  { rotulo: 'Chat', para: '/chat', icone: MessagesSquare },
-  { rotulo: 'Comunicados', para: '/comunicados', icone: Megaphone },
-  { rotulo: 'Incidentes', para: '/incidentes', icone: Siren },
-  { rotulo: 'Organização', para: '/organizacao', icone: Building2 },
-  { rotulo: 'Usuários', para: '/usuarios', icone: Users, perfis: ['ADMIN', 'GESTOR_TI', 'TECNICO', 'GESTOR'] },
-  { rotulo: 'Clientes', para: '/clientes', icone: Briefcase, perfis: ['ADMIN', 'GESTOR_TI'], soMsp: true },
-  { rotulo: 'Configurações', para: '/configuracoes', icone: Settings, perfis: ['ADMIN', 'GESTOR_TI'] },
-  { rotulo: 'Auditoria', para: '/auditoria', icone: ScrollText, perfis: ['ADMIN'] },
+const TI: Perfil[] = ['ADMIN', 'GESTOR_TI', 'TECNICO'];
+const GESTAO_TI: Perfil[] = ['ADMIN', 'GESTOR_TI'];
+
+const MENU: { secao?: string; itens: ItemMenu[] }[] = [
+  {
+    itens: [
+      { rotulo: 'Painel', para: '/', icone: LayoutDashboard },
+      { rotulo: 'Chamados', para: '/chamados', icone: Ticket },
+      { rotulo: 'Armário digital', para: '/armario', icone: BookOpen },
+    ],
+  },
+  {
+    secao: 'Comunicação',
+    itens: [
+      { rotulo: 'Chat', para: '/chat', icone: MessagesSquare },
+      { rotulo: 'Comunicados', para: '/comunicados', icone: Megaphone },
+      { rotulo: 'Incidentes', para: '/incidentes', icone: Siren },
+    ],
+  },
+  {
+    secao: 'Recursos',
+    itens: [
+      { rotulo: 'Patrimônio', para: '/patrimonio', icone: Monitor },
+      { rotulo: 'Plantas', para: '/plantas', icone: MapaIcone },
+      { rotulo: 'Preventivas', para: '/preventivas', icone: CalendarClock, perfis: TI },
+      { rotulo: 'Estoque', para: '/estoque', icone: Boxes, perfis: TI },
+      { rotulo: 'Licenças', para: '/licencas', icone: KeyRound, perfis: TI },
+    ],
+  },
+  {
+    secao: 'Gestão',
+    itens: [
+      { rotulo: 'Relatórios', para: '/relatorios', icone: BarChart3, perfis: [...TI, 'GESTOR'] },
+      { rotulo: 'Horas', para: '/horas', icone: Clock, perfis: TI },
+      { rotulo: 'Contratos', para: '/contratos', icone: FileText, perfis: TI },
+      { rotulo: 'Fornecedores', para: '/fornecedores', icone: Truck, perfis: TI },
+    ],
+  },
+  {
+    secao: 'Administração',
+    itens: [
+      { rotulo: 'Organização', para: '/organizacao', icone: Building2 },
+      { rotulo: 'Usuários', para: '/usuarios', icone: Users, perfis: [...TI, 'GESTOR'] },
+      { rotulo: 'Clientes', para: '/clientes', icone: Briefcase, perfis: GESTAO_TI, soMsp: true },
+      { rotulo: 'Configurações', para: '/configuracoes', icone: Settings, perfis: GESTAO_TI },
+      { rotulo: 'Auditoria', para: '/auditoria', icone: ScrollText, perfis: ['ADMIN'] },
+    ],
+  },
 ];
 
 /** Mensagens de chat não lidas (selo do menu e título da aba). */
@@ -87,12 +126,13 @@ function LayoutInterno() {
   const telaCheia = useLocation().pathname.startsWith('/chat');
   if (!usuario) return null;
 
-  const itens = MENU.filter(
-    (i) => (!i.perfis || i.perfis.includes(usuario.perfil)) && (!i.soMsp || config?.modo === 'MSP'),
-  ).map((i) =>
-    // Colaborador vê "Meus equipamentos" no lugar de "Patrimônio"
-    i.para === '/patrimonio' && usuario.perfil === 'COLABORADOR' ? { ...i, rotulo: 'Meus equipamentos' } : i,
-  );
+  const secoes = MENU.map((g) => ({
+    ...g,
+    itens: g.itens
+      .filter((i) => (!i.perfis || i.perfis.includes(usuario.perfil)) && (!i.soMsp || config?.modo === 'MSP'))
+      // Colaborador vê "Meus equipamentos" no lugar de "Patrimônio"
+      .map((i) => (i.para === '/patrimonio' && usuario.perfil === 'COLABORADOR' ? { ...i, rotulo: 'Meus equipamentos' } : i)),
+  })).filter((g) => g.itens.length);
 
   async function mudarStatus(status: StatusDisponibilidade) {
     await api('/usuarios/me/status', { metodo: 'PATCH', corpo: { status } });
@@ -102,7 +142,7 @@ function LayoutInterno() {
   return (
     <div className={`flex ${telaCheia ? 'h-dvh overflow-hidden' : 'min-h-screen'}`}>
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 border-r border-slate-200 bg-white transition-transform print:hidden lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 border-r border-slate-200 bg-white transition-transform print:hidden lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${
           menuAberto ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -115,34 +155,38 @@ function LayoutInterno() {
             <p className="text-xs text-slate-500">{config?.modo === 'MSP' ? 'Modo MSP' : 'TI interna'}</p>
           </div>
         </div>
-        <nav className="space-y-0.5 p-3">
-          {itens.map(({ rotulo, para, icone: Icone }) =>
-            para ? (
-              <NavLink
-                key={rotulo}
-                to={para}
-                end={para === '/'}
-                onClick={() => setMenuAberto(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
-                    isActive ? 'bg-primaria/10 font-medium text-primaria' : 'text-slate-600 hover:bg-slate-100'
-                  }`
-                }
-              >
-                <Icone size={18} /> {rotulo}
-                {para === '/chat' && naoLidas > 0 && (
-                  <span className="ml-auto rounded-full bg-primaria px-1.5 text-[11px] font-semibold text-white">
-                    {naoLidas > 99 ? '99+' : naoLidas}
-                  </span>
-                )}
-              </NavLink>
-            ) : (
-              <div key={rotulo} className="flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400">
-                <Icone size={18} /> {rotulo}
-                <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">em breve</span>
-              </div>
-            ),
-          )}
+        <nav className="h-[calc(100%-4rem)] overflow-y-auto p-3">
+          {secoes.map((g) => (
+            <div key={g.secao ?? 'inicio'} className="mb-3 space-y-0.5">
+              {g.secao && <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.secao}</p>}
+              {g.itens.map(({ rotulo, para, icone: Icone }) =>
+                para ? (
+                  <NavLink
+                    key={rotulo}
+                    to={para}
+                    end={para === '/'}
+                    onClick={() => setMenuAberto(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
+                        isActive ? 'bg-primaria/10 font-medium text-primaria' : 'text-slate-600 hover:bg-slate-100'
+                      }`
+                    }
+                  >
+                    <Icone size={18} /> {rotulo}
+                    {para === '/chat' && naoLidas > 0 && (
+                      <span className="ml-auto rounded-full bg-primaria px-1.5 text-[11px] font-semibold text-white">
+                        {naoLidas > 99 ? '99+' : naoLidas}
+                      </span>
+                    )}
+                  </NavLink>
+                ) : (
+                  <div key={rotulo} className="flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400">
+                    <Icone size={18} /> {rotulo}
+                  </div>
+                ),
+              )}
+            </div>
+          ))}
         </nav>
       </aside>
       {menuAberto && <div className="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" onClick={() => setMenuAberto(false)} />}

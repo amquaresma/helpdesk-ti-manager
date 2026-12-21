@@ -224,6 +224,29 @@ export interface ChamadoDetalhe extends ChamadoResumo {
   interacoes: Interacao[];
   anexos: Anexo[];
   artigos: { artigo: { id: string; titulo: string; resumo: string | null; visibilidade: Visibilidade } }[];
+  preventivaId: string | null;
+  preventiva: { id: string; titulo: string } | null;
+  checklist: ItemChecklist[] | null;
+  escalacoes: Escalacao[];
+  apontamentos: { id: string; data: string; minutos: number; descricao: string; faturavel: boolean; tecnicoId: string; tecnico: Ref }[];
+}
+
+export interface ItemChecklist {
+  texto: string;
+  feito: boolean;
+  feitoPor?: string | null;
+  feitoEm?: string | null;
+}
+
+export interface Escalacao {
+  id: string;
+  protocolo: string | null;
+  abertoEm: string;
+  previsao: string | null;
+  resolvidoEm: string | null;
+  observacao: string | null;
+  fornecedor: Ref & { suporte: string | null };
+  contrato: { id: string; titulo: string; slaHoras: number | null } | null;
 }
 
 export interface Indicadores {

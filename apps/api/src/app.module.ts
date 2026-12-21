@@ -18,6 +18,12 @@ import { OrganizacaoModule } from './organizacao/organizacao.module';
 import { PatrimonioModule } from './patrimonio/patrimonio.module';
 import { EstoqueModule } from './estoque/estoque.module';
 import { ChatModule } from './chat/chat.module';
+import { FornecedoresModule } from './fornecedores/fornecedores.module';
+import { HorasModule } from './horas/horas.module';
+import { PlantasModule } from './plantas/plantas.module';
+import { PreventivasModule } from './preventivas/preventivas.module';
+import { RelatoriosModule } from './relatorios/relatorios.module';
+import { RotinasModule } from './rotinas/rotinas.module';
 import { ComunicadosModule } from './comunicados/comunicados.module';
 import { IncidentesModule } from './incidentes/incidentes.module';
 import { DbModule } from './db/db.module';
@@ -57,6 +63,13 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     ComunicadosModule,
     IncidentesModule,
     TempoRealGatewayModule,
+    // Fase 5
+    PreventivasModule,
+    FornecedoresModule,
+    HorasModule,
+    RelatoriosModule,
+    PlantasModule,
+    RotinasModule,
   ],
   providers: [
     // Toda rota exige login, exceto as marcadas com @Publico()

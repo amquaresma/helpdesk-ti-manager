@@ -248,6 +248,42 @@ O navegador fica conectado à API por WebSocket (`/api/socket.io`, mesmo login).
 
 Para rodar **mais de uma instância da API** (balanceador), é preciso o adaptador Redis do socket.io, ainda não incluído: com uma instância só, funciona como está. No nginx/proxy, o `/api/` precisa repassar o *upgrade* de WebSocket (o `nginx.conf` do projeto já faz).
 
+## Relatórios
+
+Em **Relatórios** (TI e gestores; o gestor vê só a própria organização), com período de 7/30/90 dias, 12 meses ou datas livres, e filtro por técnico, categoria e cliente (MSP):
+
+- **Atendimento**: abertos e resolvidos por dia/semana/mês, SLA de resposta e de solução, tempos médios e medianas, satisfação, reabertos, desempenho por técnico (com horas registradas), por categoria, criticidade, setor e cliente, quem mais abre chamado, equipamentos com mais chamados, categorias em alta e escalações para fornecedores.
+- **Patrimônio, contratos e horas** (só TI): equipamentos por situação e garantias vencendo, licenças, estoque abaixo do mínimo e consumo, contratos vencendo em 90 dias e custo mensal por fornecedor.
+- Todo gráfico tem **"Ver como tabela"**. Dá para **exportar para Excel** (CSV) e **imprimir/salvar em PDF**.
+
+## Manutenção preventiva
+
+A TI cadastra um **plano** ("limpeza dos notebooks a cada 6 meses") para **um equipamento** ou para **todos de um tipo** (ex.: todos os Notebooks, de um cliente ou de todos), com checklist, técnico, criticidade e antecedência. Na data, a rotina abre **um chamado por equipamento**, já com o checklist, e não duplica se o anterior ainda estiver aberto. A tela tem lista, **agenda do mês** (previstas e geradas), histórico e o botão *Gerar agora*.
+
+No chamado, a TI marca o checklist item a item (fica registrado quem e quando). Ao resolver, o equipamento ganha na vida útil "Manutenção preventiva concluída · checklist 4/4".
+
+## Fornecedores e contratos
+
+- **Fornecedores**: dados, contato e como acionar o suporte.
+- **Contratos** (serviço, manutenção, locação, licenciamento, telecom, suporte): valor mensal/total, vigência, SLA em horas, responsável, documentos (PDF do contrato) e **quais equipamentos/licenças ele cobre**. A situação (vigente, vencendo, vencido, encerrado) é calculada sozinha.
+- **Vencimento**: o responsável e a gestão de TI recebem aviso no prazo do contrato, com 7 dias e no dia. Contrato com renovação automática é renovado pelo mesmo período.
+- **Escalação**: no chamado, *Escalar para fornecedor* registra protocolo e previsão. Se o equipamento tem contrato, ele aparece como sugestão, e o tempo do fornecedor é comparado com o SLA do contrato (entra nos relatórios).
+- A ficha do equipamento mostra os contratos que o cobrem e o telefone do suporte.
+
+## Horas
+
+O técnico registra o tempo gasto no próprio chamado (painel *Horas*) ou em **Horas** para tarefas fora de chamado. Cada técnico vê e corrige as suas; a gestão vê e corrige as de todos, filtra e exporta.
+
+**No modo MSP**, a gestão cadastra **pacotes de horas** por cliente ("20 h/mês", valor mensal e valor da hora excedente). A aba *Pacotes e saldo do mês* mostra o consumo de cada cliente; a gestão é avisada em 80% e em 100%. Hora marcada como não faturável não consome o pacote. O **relatório mensal do cliente** (atendimentos, horas, saldo, excedente e valor) sai pronto para imprimir ou salvar em PDF e mandar junto com a cobrança.
+
+## Plantas
+
+A TI envia a imagem da planta de cada andar (PNG, JPG ou WebP) e **marca salas e equipamentos** nela, arrastando para ajustar. Cada ponto fica amarelo quando há chamado em aberto e vermelho quando é crítico ou alto. Qualquer pessoa da organização vê a planta e, clicando num equipamento, abre chamado para ele. A ficha do equipamento tem o link *Ver na planta*.
+
+## Rotinas
+
+De hora em hora a API fecha resolvidos não confirmados, abre as preventivas do dia e manda os avisos de contrato. Em **Configurações → Atendimento**, "Executar agora" roda na hora. Com mais de uma instância da API, deixe `ROTINAS=true` em uma só.
+
 ## Princípios
 
 - **Disponibilidade é informada pela própria pessoa**, nunca rastreada.
@@ -263,7 +299,7 @@ Para rodar **mais de uma instância da API** (balanceador), é preciso o adaptad
 - [x] **Fase 3 — Recursos**: patrimônio com vida útil, termo de responsabilidade, licenças, estoque integrado aos chamados, garantias, importação de planilha, etiquetas QR (opcional)
 - [x] **Ambientes**: modo nuvem com vários ambientes isolados por RLS, cadastro público, Supabase (banco + storage S3)
 - [x] **Fase 4 — Comunicação**: chat em tempo real (canais, mensagens diretas, arquivos), comunicados com confirmação de leitura, incidente em massa, chamado e sino ao vivo
-- [ ] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
+- [x] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
 
 ## Licença
 

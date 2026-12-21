@@ -32,6 +32,11 @@ import Painel from './paginas/Painel';
 import Setup from './paginas/Setup';
 import Usuarios from './paginas/Usuarios';
 import EscolherAmbiente from './paginas/EscolherAmbiente';
+import { Contrato, Contratos, FornecedorDetalhe, Fornecedores } from './paginas/Fornecedores';
+import Horas, { RelatorioHoras } from './paginas/Horas';
+import { Planta, Plantas } from './paginas/Plantas';
+import { Preventiva, Preventivas } from './paginas/Preventivas';
+import Relatorios from './paginas/Relatorios';
 import { ProvedorSessao, useSessao } from './sessao';
 
 /** Acabou de entrar pelo /entrar/<ambiente>: volta para onde a pessoa ia (etiqueta QR, link de chamado…). */
@@ -99,6 +104,17 @@ function App() {
         <Route path="licencas" element={<Licencas />} />
         <Route path="estoque" element={<Estoque />} />
         <Route path="estoque/:id" element={<EstoqueItem />} />
+        <Route path="relatorios" element={<Relatorios />} />
+        <Route path="preventivas" element={<Preventivas />} />
+        <Route path="preventivas/:id" element={<Preventiva />} />
+        <Route path="fornecedores" element={<Fornecedores />} />
+        <Route path="fornecedores/:id" element={<FornecedorDetalhe />} />
+        <Route path="contratos" element={<Contratos />} />
+        <Route path="contratos/:id" element={<Contrato />} />
+        <Route path="horas" element={<Horas />} />
+        <Route path="horas/relatorio/:clienteId" element={<RelatorioHoras />} />
+        <Route path="plantas" element={<Plantas />} />
+        <Route path="plantas/:id" element={<Planta />} />
         <Route path="configuracoes" element={<Configuracoes />} />
         <Route path="conta" element={<MinhaConta />} />
         <Route path="organizacao" element={<Organizacao />} />

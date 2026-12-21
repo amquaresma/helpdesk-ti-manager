@@ -312,6 +312,9 @@ export const chamados = pgTable(
     ativoId: uuid('ativo_id').references((): AnyPgColumn => ativos.id, { onDelete: 'set null' }),
     // Fase 4: chamado ligado a um incidente em massa ("internet caiu no prédio")
     incidenteId: uuid('incidente_id').references((): AnyPgColumn => incidentes.id, { onDelete: 'set null' }),
+    // Fase 5: chamado gerado por um plano de manutenção preventiva, com a lista do que fazer
+    preventivaId: uuid('preventiva_id').references((): AnyPgColumn => planosPreventiva.id, { onDelete: 'set null' }),
+    checklist: jsonb('checklist').$type<ItemChecklist[]>(),
 
     // SLA
     prazoResposta: timestamp('prazo_resposta', { withTimezone: true }).notNull(),
@@ -428,6 +431,7 @@ export const anexos = pgTable(
     interacaoId: uuid('interacao_id').references(() => interacoes.id, { onDelete: 'set null' }),
     artigoId: uuid('artigo_id').references(() => artigos.id, { onDelete: 'cascade' }),
     mensagemId: uuid('mensagem_id').references((): AnyPgColumn => mensagens.id, { onDelete: 'cascade' }),
+    contratoId: uuid('contrato_id').references((): AnyPgColumn => contratos.id, { onDelete: 'cascade' }),
     nomeOriginal: text('nome_original').notNull(),
     mimeType: text('mime_type').notNull(),
     tamanho: integer('tamanho').notNull(),
@@ -844,6 +848,301 @@ export const incidenteAtualizacoes = pgTable(
   (t) => [index('incidente_atualizacoes_incidente_idx').on(t.incidenteId, t.criadoEm)],
 );
 
+// =====================================================================
+// FASE 5 — Gestão: preventiva, fornecedores e contratos, horas (MSP) e planta baixa
+// =====================================================================
+
+export interface ItemChecklist {
+  texto: string;
+  feito: boolean;
+  feitoPor?: string | null; // nome de quem marcou
+  feitoEm?: string | null;
+}
+
+export const frequenciaPreventiva = pgEnum('frequencia_preventiva', ['DIAS', 'SEMANAS', 'MESES', 'ANOS']);
+
+/**
+ * Plano de manutenção preventiva ("limpar as impressoras a cada 3 meses").
+ * Na data, a rotina abre um chamado por equipamento (ou um só, se não houver equipamento),
+ * já com o checklist, e agenda a próxima.
+ */
+export const planosPreventiva = pgTable(
+  'planos_preventiva',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    titulo: text('titulo').notNull(),
+    instrucoes: text('instrucoes'),
+    checklist: jsonb('checklist').$type<string[]>().notNull().default([]),
+    frequencia: frequenciaPreventiva('frequencia').notNull(),
+    intervalo: integer('intervalo').notNull().default(1), // a cada N (dias/semanas/meses/anos)
+    proximaEm: date('proxima_em', { mode: 'string' }).notNull(),
+    /** Abre o chamado N dias antes da data */
+    antecedenciaDias: integer('antecedencia_dias').notNull().default(0),
+    /** Alvo: um equipamento, todos de um tipo (ex.: "Impressora"), ou nenhum (tarefa geral) */
+    ativoId: uuid('ativo_id').references(() => ativos.id, { onDelete: 'cascade' }),
+    tipoAtivo: text('tipo_ativo'),
+    clienteId: uuid('cliente_id').references(() => clientes.id, { onDelete: 'cascade' }),
+    categoriaId: uuid('categoria_id').references(() => categorias.id, { onDelete: 'set null' }),
+    criticidade: criticidade('criticidade').notNull().default('BAIXA'),
+    tecnicoId: uuid('tecnico_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    ativo: boolean('ativo').notNull().default(true),
+    ultimaGeracaoEm: timestamp('ultima_geracao_em', { withTimezone: true }),
+    criadoPorId: uuid('criado_por_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    ...datas,
+  },
+  (t) => [
+    index('planos_preventiva_ambiente_idx').on(t.ambienteId),
+    index('planos_preventiva_proxima_idx').on(t.ativo, t.proximaEm),
+    check('planos_preventiva_intervalo_ck', sql`${t.intervalo} between 1 and 1000`),
+  ],
+);
+
+export const fornecedores = pgTable(
+  'fornecedores',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    nome: text('nome').notNull(),
+    documento: text('documento'), // CNPJ/CPF, só dígitos
+    servicos: text('servicos'), //   o que fornece: "Link de internet", "Impressoras alugadas"
+    contatoNome: text('contato_nome'),
+    email: text('email'),
+    telefone: text('telefone'),
+    site: text('site'),
+    /** Canal para abrir chamado com o fornecedor (0800, portal…) */
+    suporte: text('suporte'),
+    observacoes: text('observacoes'),
+    ativo: boolean('ativo').notNull().default(true),
+    ...datas,
+  },
+  (t) => [
+    index('fornecedores_ambiente_idx').on(t.ambienteId),
+    uniqueIndex('fornecedores_nome_amb_uq').on(t.ambienteId, sql`lower(${t.nome})`),
+    uniqueIndex('fornecedores_documento_amb_uq').on(t.ambienteId, t.documento),
+  ],
+);
+
+export const tipoContrato = pgEnum('tipo_contrato', [
+  'SERVICO',
+  'MANUTENCAO',
+  'LOCACAO',
+  'LICENCIAMENTO',
+  'TELECOM',
+  'SUPORTE',
+  'OUTRO',
+]);
+
+/** Contrato com fornecedor: vigência, valores, renovação e aviso antes de vencer. */
+export const contratos = pgTable(
+  'contratos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    fornecedorId: uuid('fornecedor_id')
+      .notNull()
+      .references(() => fornecedores.id, { onDelete: 'restrict' }),
+    clienteId: uuid('cliente_id').references(() => clientes.id, { onDelete: 'cascade' }),
+    titulo: text('titulo').notNull(),
+    numero: text('numero'),
+    tipo: tipoContrato('tipo').notNull().default('SERVICO'),
+    valorMensal: numeric('valor_mensal', { precision: 12, scale: 2 }),
+    valorTotal: numeric('valor_total', { precision: 14, scale: 2 }),
+    inicio: date('inicio', { mode: 'string' }).notNull(),
+    fim: date('fim', { mode: 'string' }), // null = prazo indeterminado
+    renovacaoAutomatica: boolean('renovacao_automatica').notNull().default(false),
+    /** Começa a avisar N dias antes do fim (e de novo com 7 dias e no dia) */
+    avisoDias: integer('aviso_dias').notNull().default(30),
+    responsavelId: uuid('responsavel_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    /** SLA do fornecedor, para comparar com o tempo real das escalações */
+    slaHoras: integer('sla_horas'),
+    encerradoEm: date('encerrado_em', { mode: 'string' }),
+    observacoes: text('observacoes'),
+    ...datas,
+  },
+  (t) => [
+    index('contratos_ambiente_idx').on(t.ambienteId),
+    index('contratos_fornecedor_idx').on(t.fornecedorId),
+    index('contratos_fim_idx').on(t.fim),
+    check('contratos_vigencia_ck', sql`${t.fim} is null or ${t.fim} >= ${t.inicio}`),
+    check('contratos_aviso_ck', sql`${t.avisoDias} between 0 and 365`),
+  ],
+);
+
+/** O que o contrato cobre: equipamentos e licenças. */
+export const contratoVinculos = pgTable(
+  'contrato_vinculos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    contratoId: uuid('contrato_id')
+      .notNull()
+      .references(() => contratos.id, { onDelete: 'cascade' }),
+    ativoId: uuid('ativo_id').references(() => ativos.id, { onDelete: 'cascade' }),
+    licencaId: uuid('licenca_id').references(() => licencas.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    check('contrato_vinculos_um_ck', sql`num_nonnulls(${t.ativoId}, ${t.licencaId}) = 1`),
+    uniqueIndex('contrato_vinculos_ativo_uq').on(t.contratoId, t.ativoId),
+    uniqueIndex('contrato_vinculos_licenca_uq').on(t.contratoId, t.licencaId),
+  ],
+);
+
+/** Marcos de aviso já enviados (idempotência da rotina). */
+export const contratoAvisos = pgTable(
+  'contrato_avisos',
+  {
+    ...doAmbiente(),
+    contratoId: uuid('contrato_id')
+      .notNull()
+      .references(() => contratos.id, { onDelete: 'cascade' }),
+    /** "fim:2027-03-31:30" — muda se a data de fim mudar */
+    marco: text('marco').notNull(),
+    enviadoEm: timestamp('enviado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.contratoId, t.marco] })],
+);
+
+/** Chamado escalado para o fornecedor: protocolo dele e quanto tempo levou. */
+export const escalacoes = pgTable(
+  'escalacoes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    chamadoId: uuid('chamado_id')
+      .notNull()
+      .references(() => chamados.id, { onDelete: 'cascade' }),
+    fornecedorId: uuid('fornecedor_id')
+      .notNull()
+      .references(() => fornecedores.id, { onDelete: 'restrict' }),
+    contratoId: uuid('contrato_id').references(() => contratos.id, { onDelete: 'set null' }),
+    protocolo: text('protocolo'),
+    abertoEm: timestamp('aberto_em', { withTimezone: true }).notNull().defaultNow(),
+    previsao: timestamp('previsao', { withTimezone: true }),
+    resolvidoEm: timestamp('resolvido_em', { withTimezone: true }),
+    observacao: text('observacao'),
+    autorId: uuid('autor_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('escalacoes_ambiente_idx').on(t.ambienteId),
+    index('escalacoes_chamado_idx').on(t.chamadoId),
+    index('escalacoes_fornecedor_idx').on(t.fornecedorId),
+  ],
+);
+
+/** Tempo trabalhado (em chamado ou avulso). Na TI interna mede esforço; no MSP, vira cobrança. */
+export const apontamentos = pgTable(
+  'apontamentos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    chamadoId: uuid('chamado_id').references(() => chamados.id, { onDelete: 'set null' }),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id, { onDelete: 'cascade' }),
+    tecnicoId: uuid('tecnico_id')
+      .notNull()
+      .references(() => usuarios.id, { onDelete: 'restrict' }),
+    data: date('data', { mode: 'string' }).notNull(),
+    minutos: integer('minutos').notNull(),
+    descricao: text('descricao').notNull(),
+    faturavel: boolean('faturavel').notNull().default(true),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('apontamentos_ambiente_idx').on(t.ambienteId),
+    index('apontamentos_cliente_data_idx').on(t.clienteId, t.data),
+    index('apontamentos_chamado_idx').on(t.chamadoId),
+    check('apontamentos_minutos_ck', sql`${t.minutos} between 1 and 1440`),
+  ],
+);
+
+/** MSP: pacote de horas mensal do cliente ("20 h/mês por R$ 3.000, hora extra R$ 180"). */
+export const contratosCliente = pgTable(
+  'contratos_cliente',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id, { onDelete: 'cascade' }),
+    nome: text('nome').notNull(),
+    minutosMensais: integer('minutos_mensais').notNull(),
+    valorMensal: numeric('valor_mensal', { precision: 12, scale: 2 }),
+    valorHoraExcedente: numeric('valor_hora_excedente', { precision: 12, scale: 2 }),
+    inicio: date('inicio', { mode: 'string' }).notNull(),
+    fim: date('fim', { mode: 'string' }),
+    observacoes: text('observacoes'),
+    ...datas,
+  },
+  (t) => [
+    index('contratos_cliente_ambiente_idx').on(t.ambienteId),
+    index('contratos_cliente_cliente_idx').on(t.clienteId),
+    check('contratos_cliente_minutos_ck', sql`${t.minutosMensais} >= 0`),
+    check('contratos_cliente_vigencia_ck', sql`${t.fim} is null or ${t.fim} >= ${t.inicio}`),
+  ],
+);
+
+/** Aviso de saldo (80% e 100%) já enviado no mês. */
+export const contratoClienteAvisos = pgTable(
+  'contrato_cliente_avisos',
+  {
+    ...doAmbiente(),
+    contratoId: uuid('contrato_id')
+      .notNull()
+      .references(() => contratosCliente.id, { onDelete: 'cascade' }),
+    mes: text('mes').notNull(), // 2026-12
+    marco: integer('marco').notNull(), // 80 | 100
+    enviadoEm: timestamp('enviado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.contratoId, t.mes, t.marco] })],
+);
+
+/** Planta baixa de um andar/área de uma unidade (imagem enviada pela TI). */
+export const plantas = pgTable(
+  'plantas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    unidadeId: uuid('unidade_id')
+      .notNull()
+      .references(() => unidades.id, { onDelete: 'cascade' }),
+    nome: text('nome').notNull(), // "3º andar", "Galpão"
+    ordem: integer('ordem').notNull().default(0),
+    imagemCaminho: text('imagem_caminho').notNull(),
+    imagemTipo: text('imagem_tipo').notNull(),
+    largura: integer('largura').notNull(),
+    altura: integer('altura').notNull(),
+    ...datas,
+  },
+  (t) => [index('plantas_ambiente_idx').on(t.ambienteId), index('plantas_unidade_idx').on(t.unidadeId)],
+);
+
+/** Ponto na planta: uma sala ou um equipamento, em posição relativa (0 a 1). */
+export const plantaMarcadores = pgTable(
+  'planta_marcadores',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...doAmbiente(),
+    plantaId: uuid('planta_id')
+      .notNull()
+      .references(() => plantas.id, { onDelete: 'cascade' }),
+    salaId: uuid('sala_id').references(() => salas.id, { onDelete: 'cascade' }),
+    ativoId: uuid('ativo_id').references(() => ativos.id, { onDelete: 'cascade' }),
+    x: numeric('x', { precision: 6, scale: 5, mode: 'number' }).notNull(),
+    y: numeric('y', { precision: 6, scale: 5, mode: 'number' }).notNull(),
+  },
+  (t) => [
+    index('planta_marcadores_planta_idx').on(t.plantaId),
+    check('planta_marcadores_um_ck', sql`num_nonnulls(${t.salaId}, ${t.ativoId}) = 1`),
+    check('planta_marcadores_pos_ck', sql`${t.x} between 0 and 1 and ${t.y} between 0 and 1`),
+    // cada sala/equipamento aparece em um lugar só
+    uniqueIndex('planta_marcadores_sala_uq').on(t.ambienteId, t.salaId),
+    uniqueIndex('planta_marcadores_ativo_uq').on(t.ambienteId, t.ativoId),
+  ],
+);
+
 // ---------- Isolamento entre ambientes (Row Level Security) ----------
 // A migration 0005 cria estas políticas e liga FORCE ROW LEVEL SECURITY.
 // Tabela nova com ambiente_id precisa entrar aqui e ter RLS ligado na migration dela.
@@ -900,6 +1199,17 @@ export const rls_comunicados = isolamento(comunicados);
 export const rls_comunicadoLeituras = isolamento(comunicadoLeituras);
 export const rls_incidentes = isolamento(incidentes);
 export const rls_incidenteAtualizacoes = isolamento(incidenteAtualizacoes);
+export const rls_planosPreventiva = isolamento(planosPreventiva);
+export const rls_fornecedores = isolamento(fornecedores);
+export const rls_contratos = isolamento(contratos);
+export const rls_contratoVinculos = isolamento(contratoVinculos);
+export const rls_contratoAvisos = isolamento(contratoAvisos);
+export const rls_escalacoes = isolamento(escalacoes);
+export const rls_apontamentos = isolamento(apontamentos);
+export const rls_contratosCliente = isolamento(contratosCliente);
+export const rls_contratoClienteAvisos = isolamento(contratoClienteAvisos);
+export const rls_plantas = isolamento(plantas);
+export const rls_plantaMarcadores = isolamento(plantaMarcadores);
 
 // ---------- Relações (usadas pelas consultas db.query.*) ----------
 
@@ -954,6 +1264,9 @@ export const chamadosRelations = relations(chamados, ({ one, many }) => ({
   ativo: one(ativos, { fields: [chamados.ativoId], references: [ativos.id] }),
   pecas: many(estoqueMovimentacoes),
   incidente: one(incidentes, { fields: [chamados.incidenteId], references: [incidentes.id] }),
+  preventiva: one(planosPreventiva, { fields: [chamados.preventivaId], references: [planosPreventiva.id] }),
+  escalacoes: many(escalacoes),
+  apontamentos: many(apontamentos),
 }));
 
 export const interacoesRelations = relations(interacoes, ({ one, many }) => ({
@@ -967,6 +1280,7 @@ export const anexosRelations = relations(anexos, ({ one }) => ({
   interacao: one(interacoes, { fields: [anexos.interacaoId], references: [interacoes.id] }),
   artigo: one(artigos, { fields: [anexos.artigoId], references: [artigos.id] }),
   mensagem: one(mensagens, { fields: [anexos.mensagemId], references: [mensagens.id] }),
+  contrato: one(contratos, { fields: [anexos.contratoId], references: [contratos.id] }),
 }));
 
 export const artigosRelations = relations(artigos, ({ one, many }) => ({
@@ -1086,4 +1400,61 @@ export const incidentesRelations = relations(incidentes, ({ one, many }) => ({
 export const incidenteAtualizacoesRelations = relations(incidenteAtualizacoes, ({ one }) => ({
   incidente: one(incidentes, { fields: [incidenteAtualizacoes.incidenteId], references: [incidentes.id] }),
   autor: one(usuarios, { fields: [incidenteAtualizacoes.autorId], references: [usuarios.id] }),
+}));
+
+// ---------- Relações da Fase 5 ----------
+
+export const planosPreventivaRelations = relations(planosPreventiva, ({ one, many }) => ({
+  equipamento: one(ativos, { fields: [planosPreventiva.ativoId], references: [ativos.id] }),
+  cliente: one(clientes, { fields: [planosPreventiva.clienteId], references: [clientes.id] }),
+  categoria: one(categorias, { fields: [planosPreventiva.categoriaId], references: [categorias.id] }),
+  tecnico: one(usuarios, { fields: [planosPreventiva.tecnicoId], references: [usuarios.id] }),
+  chamados: many(chamados),
+}));
+
+export const fornecedoresRelations = relations(fornecedores, ({ many }) => ({
+  contratos: many(contratos),
+  escalacoes: many(escalacoes),
+}));
+
+export const contratosRelations = relations(contratos, ({ one, many }) => ({
+  fornecedor: one(fornecedores, { fields: [contratos.fornecedorId], references: [fornecedores.id] }),
+  cliente: one(clientes, { fields: [contratos.clienteId], references: [clientes.id] }),
+  responsavel: one(usuarios, { fields: [contratos.responsavelId], references: [usuarios.id] }),
+  vinculos: many(contratoVinculos),
+  anexos: many(anexos),
+}));
+
+export const contratoVinculosRelations = relations(contratoVinculos, ({ one }) => ({
+  contrato: one(contratos, { fields: [contratoVinculos.contratoId], references: [contratos.id] }),
+  ativo: one(ativos, { fields: [contratoVinculos.ativoId], references: [ativos.id] }),
+  licenca: one(licencas, { fields: [contratoVinculos.licencaId], references: [licencas.id] }),
+}));
+
+export const escalacoesRelations = relations(escalacoes, ({ one }) => ({
+  chamado: one(chamados, { fields: [escalacoes.chamadoId], references: [chamados.id] }),
+  fornecedor: one(fornecedores, { fields: [escalacoes.fornecedorId], references: [fornecedores.id] }),
+  contrato: one(contratos, { fields: [escalacoes.contratoId], references: [contratos.id] }),
+  autor: one(usuarios, { fields: [escalacoes.autorId], references: [usuarios.id] }),
+}));
+
+export const apontamentosRelations = relations(apontamentos, ({ one }) => ({
+  chamado: one(chamados, { fields: [apontamentos.chamadoId], references: [chamados.id] }),
+  cliente: one(clientes, { fields: [apontamentos.clienteId], references: [clientes.id] }),
+  tecnico: one(usuarios, { fields: [apontamentos.tecnicoId], references: [usuarios.id] }),
+}));
+
+export const contratosClienteRelations = relations(contratosCliente, ({ one }) => ({
+  cliente: one(clientes, { fields: [contratosCliente.clienteId], references: [clientes.id] }),
+}));
+
+export const plantasRelations = relations(plantas, ({ one, many }) => ({
+  unidade: one(unidades, { fields: [plantas.unidadeId], references: [unidades.id] }),
+  marcadores: many(plantaMarcadores),
+}));
+
+export const plantaMarcadoresRelations = relations(plantaMarcadores, ({ one }) => ({
+  planta: one(plantas, { fields: [plantaMarcadores.plantaId], references: [plantas.id] }),
+  sala: one(salas, { fields: [plantaMarcadores.salaId], references: [salas.id] }),
+  ativo: one(ativos, { fields: [plantaMarcadores.ativoId], references: [ativos.id] }),
 }));

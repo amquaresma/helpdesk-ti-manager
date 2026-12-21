@@ -50,6 +50,13 @@
       "when": 1797875675706,
       "tag": "0006_fase4_comunicacao",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797877745910,
+      "tag": "0007_fase5_gestao",
+      "breakpoints": true
     }
   ]
 }

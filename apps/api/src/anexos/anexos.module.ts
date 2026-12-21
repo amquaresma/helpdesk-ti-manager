@@ -49,6 +49,7 @@ interface Destino {
   interacaoId?: string;
   artigoId?: string;
   mensagemId?: string;
+  contratoId?: string;
 }
 
 @Injectable()
@@ -109,6 +110,16 @@ export class AnexosService {
     }
   }
 
+  /** Tira um anexo de contrato (banco agora, storage depois de gravado). */
+  async removerDoContrato(contratoId: string, anexoId: string) {
+    const removidos = await this.db
+      .delete(anexos)
+      .where(and(eq(anexos.id, anexoId), eq(anexos.contratoId, contratoId)))
+      .returning({ caminho: anexos.caminho });
+    if (!removidos.length) throw new NotFoundException('Arquivo não encontrado');
+    depoisDeConfirmar(() => removidos.forEach((r) => void this.armazenamento.apagar(r.caminho)));
+  }
+
   /** Mensagem apagada: some do banco e, depois de gravado, do storage. */
   async removerDaMensagem(mensagemId: string) {
     const removidos = await this.db.delete(anexos).where(eq(anexos.mensagemId, mensagemId)).returning({ caminho: anexos.caminho });
@@ -161,6 +172,12 @@ export class AnexosService {
       if (!ti && (artigo.visibilidade !== 'TODOS' || artigo.status !== 'PUBLICADO')) throw negado;
       return;
     }
+    if (anexo.contratoId) {
+      // Contrato é documento de gestão: só a equipe de TI
+      if (ti) return;
+      throw negado;
+    }
+
     if (anexo.mensagemId) {
       // Mesma regra do chat: membro da conversa, ou canal público do escopo da pessoa
       const m = await this.db.query.mensagens.findFirst({ where: eq(mensagens.id, anexo.mensagemId) });
@@ -196,6 +213,6 @@ export class AnexosController {
 @Module({
   controllers: [AnexosController],
   providers: [AnexosService, Armazenamento],
-  exports: [AnexosService],
+  exports: [AnexosService, Armazenamento],
 })
 export class AnexosModule {}
