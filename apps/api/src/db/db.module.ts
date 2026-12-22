@@ -69,6 +69,8 @@ async function verificarIsolamento(pool: Pool) {
               from pg_class c
               join pg_attribute a on a.attrelid = c.oid and a.attname = 'ambiente_id' and not a.attisdropped
              where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+               -- tabelas da plataforma (contas): ligam conta a espaço, sem dado de dentro do espaço
+               and c.relname not in ('conta_espacos', 'convites')
                and not (c.relrowsecurity and c.relforcerowsecurity)) as "semRls"
       from pg_roles r where r.rolname = current_user`);
   const { ignora, usuario, semRls } = rows[0];

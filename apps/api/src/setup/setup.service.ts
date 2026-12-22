@@ -8,20 +8,22 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
+import * as bcrypt from 'bcryptjs';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AuthService } from '../auth/auth.service';
 import { ParametrosService } from '../integracoes/parametros.service';
 import { modoAmbientes } from '../db/contexto';
 import { AmbienteContexto, Db, ehViolacaoUnica, InjectDb } from '../db/db.module';
-import { ambientes, categorias, clientes, ModoOperacao, slaCriticidade, usuarios } from '../db/schema';
+import { ambientes, categorias, clientes, contas, ModoOperacao, slaCriticidade, usuarios } from '../db/schema';
 import { criarCanaisPadrao, incluirEmCanaisAutomaticos } from '../chat/canais-padrao';
 import { CATEGORIAS_PADRAO, SLA_PADRAO } from '../db/dados-padrao';
-import { AtualizarConfiguracaoDto, ConcluirSetupDto } from './setup.dto';
+import { AtualizarConfiguracaoDto, ConcluirSetupDto, CriarEspacoDto } from './setup.dto';
 
 /** Endereços que não podem virar nome de ambiente (rotas do próprio sistema). */
 const RESERVADOS = new Set([
   'api', 'admin', 'app', 'www', 'entrar', 'criar-ambiente', 'setup', 'login', 'p', 'static', 'assets',
-  'suporte', 'ajuda', 'helpdesk', 'ambiente', 'ambientes', 'conta', 'novo',
+  'suporte', 'ajuda', 'helpdesk', 'ambiente', 'ambientes', 'conta', 'novo', 'e', 'espaco', 'espacos',
+  'criar-conta', 'criar-espaco', 'esqueci-senha', 'redefinir-senha', 'convite', 'termos-de-uso', 'privacidade',
 ]);
 
 const PADRAO_SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
@@ -130,29 +132,61 @@ export class SetupService {
   }
 
   /**
-   * Cria um ambiente com o seu administrador.
+   * Cria um espaço com o seu administrador, pelo formulário antigo (nome, e-mail e senha juntos).
    * Modo único: só a primeira vez (é a "instalação"). Modo multi: cadastro público.
+   * Se o e-mail já tem conta, a senha precisa ser a dela; senão a conta é criada junto.
    */
   async criar(dto: ConcluirSetupDto, ip?: string) {
+    this.validarCriacao(dto, ip);
+    const existente = await this.auth.contaPorEmail(dto.admin.email);
+    if (existente && !(existente.senhaHash && (await bcrypt.compare(dto.admin.senha, existente.senhaHash)))) {
+      throw new ConflictException('Já existe uma conta com esse e-mail. Entre na sua conta para criar o espaço por lá.');
+    }
+    const termos = dto.aceiteTermos ? VERSAO_TERMOS : null;
+    const conta =
+      existente ?? (await this.auth.criarContaLocal({ email: dto.admin.email, nome: dto.admin.nome, senha: dto.admin.senha, termos }));
+    const r = await this.criarEspaco(conta, dto, ip);
+    return { ...r, tokenConta: await this.auth.tokenConta(conta.id) };
+  }
+
+  /** "Criar espaço" de quem já tem conta (página inicial). */
+  async criarParaConta(contaId: string, dto: CriarEspacoDto, ip?: string) {
+    const conta = await this.db.query.contas.findFirst({ where: eq(contas.id, contaId) });
+    if (!conta) throw new NotFoundException('Conta não encontrada');
+    if (conta.origem !== 'LOCAL') throw new ForbiddenException('Contas de rede não criam espaços. Use uma conta com e-mail e senha.');
+    if (conta.senhaProvisoria) throw new ForbiddenException('Crie a sua senha antes de criar um espaço');
+    this.validarCriacao(dto, ip);
+    if (dto.aceiteTermos && conta.termosAceitos !== VERSAO_TERMOS) {
+      await this.db.update(contas).set({ termosAceitos: VERSAO_TERMOS }).where(eq(contas.id, conta.id));
+    }
+    return this.criarEspaco(conta, dto, ip);
+  }
+
+  private validarCriacao(dto: Pick<ConcluirSetupDto, 'slug' | 'nomeOrganizacao' | 'aceiteTermos'>, ip?: string) {
+    if (modoAmbientes() === 'unico') return;
+    if (!SetupService.cadastroAberto()) throw new ForbiddenException('A criação de espaços está fechada nesta instalação');
+    const slug = (dto.slug ?? gerarSlug(dto.nomeOrganizacao.trim())).toLowerCase();
+    const problema = this.problemaSlug(slug);
+    if (problema) throw new BadRequestException(problema);
+    if (dto.aceiteTermos !== true) throw new BadRequestException('É preciso aceitar os termos de uso e a política de privacidade');
+    this.limitarCadastro(ip);
+  }
+
+  private async criarEspaco(
+    conta: { id: string; nome: string; email: string; versaoSessao: number },
+    dto: CriarEspacoDto,
+    ip?: string,
+  ) {
     const nome = dto.nomeOrganizacao.trim();
     let slug: string;
-
     if (modoAmbientes() === 'unico') {
       if (await this.buscarPublico()) throw new ConflictException('O sistema já foi configurado');
       slug = gerarSlug(nome) || 'principal';
       if (RESERVADOS.has(slug) || slug.length < 3) slug = 'principal';
     } else {
-      if (!SetupService.cadastroAberto()) {
-        throw new ForbiddenException('A criação de ambientes está fechada nesta instalação');
-      }
       slug = (dto.slug ?? gerarSlug(nome)).toLowerCase();
-      const problema = this.problemaSlug(slug);
-      if (problema) throw new BadRequestException(problema);
-      if (dto.aceiteTermos !== true) throw new BadRequestException('É preciso aceitar os termos de uso e a política de privacidade');
-      this.limitarCadastro(ip);
     }
 
-    const senhaHash = await AuthService.hashSenha(dto.admin.senha);
     let ambienteId: string;
     try {
       [{ id: ambienteId }] = await this.db
@@ -160,7 +194,7 @@ export class SetupService {
         .values({ slug, nome, modo: dto.modo, corPrimaria: dto.corPrimaria ?? '#2563eb' })
         .returning({ id: ambientes.id });
     } catch (e) {
-      if (ehViolacaoUnica(e)) throw new ConflictException('Já existe um ambiente com esse endereço');
+      if (ehViolacaoUnica(e)) throw new ConflictException('Já existe um espaço com esse endereço');
       throw e;
     }
 
@@ -175,14 +209,15 @@ export class SetupService {
         const [admin] = await this.db
           .insert(usuarios)
           .values({
-            nome: dto.admin.nome.trim(),
-            email: dto.admin.email.trim().toLowerCase(),
-            senhaHash,
+            nome: conta.nome,
+            email: conta.email,
+            contaId: conta.id,
             perfil: 'ADMIN',
             status: 'DISPONIVEL',
             statusAtualizadoEm: new Date(),
           })
           .returning({ id: usuarios.id });
+        await this.auth.vincular(conta.id, admin.id);
         await incluirEmCanaisAutomaticos(this.db, admin.id);
 
         await this.auditoria.registrar({
@@ -190,14 +225,14 @@ export class SetupService {
           acao: 'SETUP',
           entidade: 'Ambiente',
           entidadeId: ambienteId,
-          descricao: `Criou o ambiente "${nome}" (${slug}) no modo ${dto.modo === 'MSP' ? 'MSP' : 'TI interna'}`,
+          descricao: `Criou o espaço "${nome}" (${slug}) no modo ${dto.modo === 'MSP' ? 'MSP' : 'TI interna'}`,
           dados: { modo: dto.modo, nomeOrganizacao: nome, slug, ...(dto.aceiteTermos && { aceiteTermos: VERSAO_TERMOS }) },
           ip,
         });
-        return { ...(await this.auth.emitirSessao(admin.id)), slug };
+        return { ...(await this.auth.emitirSessao(admin.id, conta)), slug };
       });
     } catch (e) {
-      // Não deixa ambiente "pela metade" ocupando o endereço (só dá para excluir de dentro dele)
+      // Não deixa espaço "pela metade" ocupando o endereço (só dá para excluir de dentro dele)
       await this.ctx.executar(ambienteId, () => this.db.delete(ambientes).where(eq(ambientes.id, ambienteId)));
       throw e;
     }

@@ -6,6 +6,7 @@ import { AnexosModule } from './anexos/anexos.module';
 import { ArtigosModule } from './artigos/artigos.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
 import { AuthModule } from './auth/auth.module';
+import { ContasModule } from './contas/contas.module';
 import { CategoriasModule } from './categorias/categorias.module';
 import { ChamadosModule } from './chamados/chamados.module';
 import { ClientesModule } from './clientes/clientes.module';
@@ -46,6 +47,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     AuditoriaModule,
     SetupModule,
     AuthModule,
+    ContasModule,
     ClientesModule,
     OrganizacaoModule,
     UsuariosModule,

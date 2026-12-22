@@ -296,6 +296,48 @@ export interface Notificacao {
   link: string | null;
   lida: boolean;
   criadoEm: string;
+  /** de qual espaço é (o sino mostra os de todos) */
+  espaco?: { slug: string; nome: string; corPrimaria: string };
+}
+
+/** A pessoa na plataforma (vale para todos os espaços). */
+export interface Conta {
+  id: string;
+  nome: string;
+  email: string;
+  origem: 'LOCAL' | 'LDAP';
+  senhaProvisoria: boolean;
+  temSenha: boolean;
+  passoAPassoOculto: boolean;
+  criadoEm: string;
+}
+
+/** Um espaço (helpdesk) de que a conta participa. */
+export interface EspacoResumo {
+  slug: string;
+  nome: string;
+  modo: ModoOperacao;
+  corPrimaria: string;
+  logoUrl: string | null;
+  perfil: Perfil | null;
+  cargo?: string | null;
+  ativo: boolean;
+  naoLidas: number;
+  chamadosAbertos: number;
+  ultimoAcesso: string | null;
+}
+
+export interface DadosConta {
+  conta: Conta;
+  espacos: EspacoResumo[];
+}
+
+export interface Passo {
+  id: string;
+  titulo: string;
+  texto: string;
+  feito: boolean;
+  acao?: { rotulo: string; href: string };
 }
 
 export type Sla = Record<Criticidade, { respostaMin: number; solucaoMin: number }>;

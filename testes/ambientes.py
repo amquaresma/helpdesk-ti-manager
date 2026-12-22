@@ -56,7 +56,8 @@ s0, r0 = req('POST', '/setup', {'nomeOrganizacao': 'Sem Aceite', 'slug': 'sem-ac
 ok(s0 == 400 and 'termos' in str(r0), 'criar ambiente sem aceitar os termos é recusado')
 novo = lambda slug, nome, modo, senha: req('POST', '/setup', {'nomeOrganizacao': nome, 'slug': slug, 'modo': modo, 'admin': {'nome': 'Admin ' + nome, 'email': 'admin@x.local', 'senha': senha}})
 s, ra = novo('empresa-a', 'Empresa A', 'INTERNO', 'senhaA1234'); ok(s == 201 and ra['slug'] == 'empresa-a', 'ambiente A criado')
-s, rb = novo('empresa-b', 'Empresa B', 'MSP', 'senhaB1234'); ok(s == 201, 'ambiente B criado com o MESMO e-mail de admin')
+s, rb = novo('empresa-b', 'Empresa B', 'MSP', 'senhaA1234'); ok(s == 201, 'ambiente B criado pela MESMA conta (mesmo e-mail e senha)')
+s, rx = novo('empresa-x', 'Empresa X', 'INTERNO', 'outraSenha1'); ok(s == 409 and 'conta' in rx['message'], 'mesmo e-mail com outra senha não cria espaço (a conta já existe)')
 ok(novo('empresa-a', 'Outra', 'INTERNO', 'senhaC1234')[0] == 409, 'endereço repetido → 409')
 ok(novo('setup', 'Reservado', 'INTERNO', 'senhaC1234')[0] == 400, 'endereço reservado no cadastro → 400')
 ok(req('GET', '/ambientes/disponivel/empresa-a')[1]['disponivel'] is False, 'endereço usado deixa de estar disponível')
@@ -66,10 +67,10 @@ ok(req('GET', '/setup/status?ambiente=nao-existe')[1].get('ambienteNaoEncontrado
 print('— login por ambiente')
 entrar = lambda amb, senha, login='admin@x.local': req('POST', '/auth/login', {'login': login, 'senha': senha, **({'ambiente': amb} if amb else {})})
 ok(entrar(None, 'senhaA1234')[0] == 404, 'sem ambiente → 404 (modo multi exige)')
-ok(entrar('empresa-a', 'senhaB1234')[0] == 401, 'senha do B não entra no A')
+ok(entrar('empresa-a', 'senhaErrada1')[0] == 401, 'senha errada não entra')
 ok(entrar('nao-existe', 'senhaA1234')[0] == 404, 'ambiente inexistente → 404')
 s, la = entrar('empresa-a', 'senhaA1234'); TA = la['token']; ADMA = la['usuario']['id']
-s, lb = entrar('EMPRESA-B', 'senhaB1234'); TB = lb['token']; ADMB = lb['usuario']['id']
+s, lb = entrar('EMPRESA-B', 'senhaA1234'); TB = lb['token']; ADMB = lb['usuario']['id']
 ok(s == 200 and ADMA != ADMB, 'cada um entra no seu (endereço sem diferenciar maiúsculas)')
 ok(req('GET', '/ambientes/atual', None, TA)[1]['modo'] == 'INTERNO' and req('GET', '/ambientes/atual', None, TB)[1]['modo'] == 'MSP', 'cada ambiente com o seu modo')
 
@@ -82,8 +83,8 @@ ok(req('POST', '/categorias', {'nome': 'Segredo do A'}, TB)[0] == 201, 'B pode t
 ok(not any(c['nome'] == 'Segredo do A' and c['id'] == segredo['id'] for c in req('GET', '/categorias', None, TB)[1]), 'B não vê a categoria do A')
 
 s, ua = req('POST', '/usuarios', {'nome': 'Joana A', 'email': 'joana@x.local', 'senha': 'senha1234', 'perfil': 'TECNICO'}, TA); ok(s == 201, 'A cria usuário')
-s, ub = req('POST', '/usuarios', {'nome': 'Joana B', 'email': 'joana@x.local', 'senha': 'senha1234', 'perfil': 'TECNICO'}, TB); ok(s == 201, 'B cria usuário com o mesmo e-mail')
-ok(all(u['nome'] != 'Joana A' for u in req('GET', '/usuarios', None, TB)[1]), 'B não lista usuários do A')
+s, ub = req('POST', '/usuarios', {'nome': 'Joana B', 'email': 'joana@x.local', 'perfil': 'TECNICO'}, TB); ok(s == 201 and ub['contaExistente'] and ub['nome'] == 'Joana A', 'B adiciona o mesmo e-mail: é a mesma conta (sem senha, nome da conta)')
+ok(all(u['id'] != ua['id'] for u in req('GET', '/usuarios', None, TB)[1]), 'B não lista usuários do A (a Joana do B é outro usuário, da mesma conta)')
 ok(req('PATCH', f"/usuarios/{ua['id']}", {'nome': 'Hackeado'}, TB)[0] == 404, 'B não altera usuário do A (404)')
 
 ch = lambda t, titulo, **k: req('POST', '/chamados', {'titulo': titulo, 'descricao': 'descrição de teste longa o bastante', 'criticidade': 'MEDIA', 'tentouReiniciar': 'NAO', **({'clienteId': CLB} if t == TB else {}), **k}, t)
@@ -111,7 +112,7 @@ ok(req('GET', '/integracoes/email', None, TB)[1]['ativo'] is False, 'e-mail do B
 req('PATCH', '/setup/configuracao', {'nomeOrganizacao': 'Empresa B Renomeada'}, TB)
 ok(req('GET', '/ambientes/atual', None, TA)[1]['nomeOrganizacao'] == 'Empresa A', 'B renomear não mexe no A')
 audB = req('GET', '/auditoria', None, TB)[1]; itens = audB['itens'] if isinstance(audB, dict) else audB
-ok(itens and all('Empresa A' not in (i.get('descricao') or '') and 'Joana A' not in (i.get('descricao') or '') for i in itens), 'auditoria do B só com eventos do B')
+ok(itens and all('Empresa A' not in (i.get('descricao') or '') and i.get('entidadeId') not in (ua['id'], ADMA) for i in itens), 'auditoria do B só com eventos do B')
 
 print('— tentativas de burlar')
 IDA = sql("select id from ambientes where slug='empresa-a'"); IDB = sql("select id from ambientes where slug='empresa-b'")
@@ -155,8 +156,8 @@ s, comA = req('POST', '/comunicados', {'titulo': 'Aviso do A', 'conteudo': 'text
 ok(s == 201 and req('GET', f"/comunicados/{comA['id']}", None, TB)[0] == 404 and req('GET', '/comunicados', None, TB)[1]['recebidos'] == [], 'comunicado do A não chega no B')
 
 print('— limite de cadastro')
-cods = [novo(f'extra-{i}', f'Extra {i}', 'INTERNO', 'senha12345')[0] for i in range(4)]
-ok(cods == [201, 201, 429, 429], f'mais de 5 tentativas de cadastro por hora do mesmo IP → 429, contando a que falhou ({cods})')
+cods = [novo(f'extra-{i}', f'Extra {i}', 'INTERNO', 'senhaA1234')[0] for i in range(4)]
+ok(cods == [201, 429, 429, 429], f'mais de 5 tentativas de cadastro por hora do mesmo IP → 429, contando as que falharam ({cods})')
 
 print('\nFALHAS:', len(falhas))
 for f in falhas: print('  -', f)

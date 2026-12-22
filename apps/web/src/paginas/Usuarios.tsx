@@ -1,9 +1,10 @@
-import { Pencil, Plus, Search } from 'lucide-react';
+import { Copy, KeyRound, Link2, Pencil, Plus, Search, Trash2, UserCheck } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { Alerta, Botao, Cabecalho, Campo, Cartao, Entrada, Modal, SeloStatus, Selecao, Vazio } from '../componentes/ui';
 import { useSessao } from '../sessao';
 import { ClienteArvore, EQUIPE_TI, NOMES_PERFIL, Perfil, Usuario } from '../tipos';
+import { dataBr } from '../formatos';
 
 interface Formulario {
   nome: string;
@@ -31,6 +32,21 @@ export default function Usuarios() {
   const [editando, setEditando] = useState<Usuario | 'novo' | null>(null);
   const [form, setForm] = useState<Formulario>(VAZIO);
   const [erro, setErro] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [emailInfo, setEmailInfo] = useState<{ email: string; contaExistente: boolean; jaNoEspaco: boolean } | null>(null);
+
+  // Novo usuário: o e-mail já tem conta na plataforma? (aí não se define senha)
+  useEffect(() => {
+    if (editando !== 'novo' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) return setEmailInfo(null);
+    const email = form.email.trim();
+    const t = setTimeout(() => {
+      api<{ contaExistente: boolean; jaNoEspaco: boolean }>(`/usuarios/verificar-email?email=${encodeURIComponent(email)}`)
+        .then((r) => setEmailInfo({ email, ...r }))
+        .catch(() => setEmailInfo(null));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [editando, form.email]);
+  const contaExistente = emailInfo?.email === form.email.trim() && emailInfo.contaExistente;
 
   const carregar = useCallback(() => {
     const p = new URLSearchParams();
@@ -97,12 +113,30 @@ export default function Usuarios() {
     };
     try {
       if (editando === 'novo') {
-        await api('/usuarios', { metodo: 'POST', corpo: { ...corpo, senha: form.senha } });
+        const r = await api<{ contaExistente: boolean; nome: string }>('/usuarios', { metodo: 'POST', corpo: { ...corpo, ...(!contaExistente && { senha: form.senha }) } });
+        setAviso(
+          r.contaExistente
+            ? `Pronto: ${r.nome} já tinha conta, então o espaço apareceu na página inicial e o acesso é com a senha que já usa.`
+            : `Pronto: ${r.nome} já pode entrar. Passe o e-mail e a senha provisória para a pessoa; a própria senha é criada no primeiro acesso.`,
+        );
       } else if (editando) {
         await api(`/usuarios/${editando.id}`, { metodo: 'PATCH', corpo });
       }
       setEditando(null);
       carregar();
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  }
+
+  /** Só para quem usa a conta apenas neste espaço; senão a própria pessoa usa "Esqueci minha senha". */
+  async function definirSenha(u: Usuario) {
+    const nova = prompt(`Senha provisória para ${u.nome} (mínimo 8 caracteres). A pessoa cria a própria senha no próximo acesso.`);
+    if (!nova) return;
+    try {
+      await api(`/usuarios/${u.id}/redefinir-senha`, { metodo: 'POST', corpo: { novaSenha: nova } });
+      setEditando(null);
+      setAviso(`Senha provisória definida para ${u.nome}.`);
     } catch (e) {
       setErro((e as Error).message);
     }
@@ -127,6 +161,14 @@ export default function Usuarios() {
         descricao="Equipe de TI, gestores e colaboradores"
         acoes={podeEditar && <Botao onClick={() => abrir('novo')}><Plus size={16} /> Novo usuário</Botao>}
       />
+
+      {aviso && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">
+          <span>{aviso}</span>
+          <button onClick={() => setAviso('')} className="text-emerald-800 hover:underline">Fechar</button>
+        </div>
+      )}
+      {podeEditar && <LinksDeConvite msp={msp} clientes={arvore} />}
 
       <Cartao>
         <div className="flex flex-wrap gap-3 border-b border-slate-200 p-4">
@@ -200,9 +242,21 @@ export default function Usuarios() {
           <Campo rotulo="E-mail">
             <Entrada type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </Campo>
-          {editando === 'novo' && (
-            <Campo rotulo="Senha inicial" dica="Mínimo de 8 caracteres. A pessoa pode trocar depois.">
-              <Entrada type="password" required minLength={8} value={form.senha} onChange={(e) => setForm({ ...form, senha: e.target.value })} />
+          {editando === 'novo' && emailInfo?.email === form.email.trim() && emailInfo.jaNoEspaco && (
+            <Alerta>Já existe um usuário com este e-mail neste espaço.</Alerta>
+          )}
+          {editando === 'novo' && contaExistente && !emailInfo?.jaNoEspaco && (
+            <p className="flex items-start gap-2 rounded-lg bg-blue-50 px-3 py-2.5 text-sm text-blue-900">
+              <UserCheck size={16} className="mt-0.5 shrink-0" />
+              <span>
+                Este e-mail já tem conta na plataforma. A pessoa vai ver este espaço na página inicial dela e continua entrando com a senha que já usa
+                (o nome dela também é mantido).
+              </span>
+            </p>
+          )}
+          {editando === 'novo' && !contaExistente && (
+            <Campo rotulo="Senha provisória" dica="Mínimo de 8 caracteres. A pessoa cria a própria senha no primeiro acesso.">
+              <Entrada type="password" required minLength={8} autoComplete="new-password" value={form.senha} onChange={(e) => setForm({ ...form, senha: e.target.value })} />
             </Campo>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -249,6 +303,11 @@ export default function Usuarios() {
               <Entrada value={form.usuarioRede} placeholder="joao.silva" onChange={(e) => setForm({ ...form, usuarioRede: e.target.value })} />
             </Campo>
           )}
+          {editando && editando !== 'novo' && editando.id !== eu?.id && (
+            <button type="button" onClick={() => definirSenha(editando)} className="inline-flex items-center gap-1.5 text-sm text-primaria hover:underline">
+              <KeyRound size={15} /> Definir senha provisória
+            </button>
+          )}
           <Alerta>{erro}</Alerta>
           <div className="flex justify-between gap-2">
             {editando && editando !== 'novo' && editando.id !== eu?.id ? (
@@ -264,5 +323,131 @@ export default function Usuarios() {
         </form>
       </Modal>
     </>
+  );
+}
+
+interface Convite {
+  id: string;
+  codigo: string;
+  perfil: Perfil;
+  clienteId: string | null;
+  dominio: string | null;
+  expiraEm: string | null;
+  usos: number;
+  criadoEm: string;
+}
+
+const PERFIS_CONVITE: Perfil[] = ['COLABORADOR', 'GESTOR', 'TECNICO', 'GESTOR_TI'];
+
+/** Links de convite: quem abre cria (ou usa) a conta e já entra no espaço. */
+function LinksDeConvite({ msp, clientes }: { msp: boolean; clientes: ClienteArvore[] }) {
+  const [lista, setLista] = useState<Convite[]>([]);
+  const [novo, setNovo] = useState(false);
+  const [f, setF] = useState({ perfil: 'COLABORADOR' as Perfil, clienteId: '', dominio: '', dias: '30' });
+  const [erro, setErro] = useState('');
+  const [copiado, setCopiado] = useState('');
+  const carregar = useCallback(() => api<Convite[]>('/convites').then(setLista).catch(() => {}), []);
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  const link = (c: Convite) => `${window.location.origin}/convite/${c.codigo}`;
+  const precisaCliente = msp && !EQUIPE_TI.includes(f.perfil);
+
+  async function criar(e: FormEvent) {
+    e.preventDefault();
+    setErro('');
+    try {
+      await api('/convites', {
+        metodo: 'POST',
+        corpo: { perfil: f.perfil, ...(precisaCliente && { clienteId: f.clienteId }), dominio: f.dominio.trim() || null, dias: f.dias ? Number(f.dias) : null },
+      });
+      setNovo(false);
+      carregar();
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  }
+
+  async function copiar(c: Convite) {
+    await navigator.clipboard?.writeText(link(c)).catch(() => {});
+    setCopiado(c.id);
+    setTimeout(() => setCopiado(''), 2000);
+  }
+
+  async function desativar(c: Convite) {
+    if (!confirm('Desativar este link? Quem ainda não entrou por ele não vai conseguir mais.')) return;
+    await api(`/convites/${c.id}`, { metodo: 'DELETE' }).catch(() => {});
+    carregar();
+  }
+
+  return (
+    <Cartao className="mb-4">
+      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-5 py-4">
+        <Link2 size={18} className="text-primaria" />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium text-slate-900">Links de convite</p>
+          <p className="text-sm text-slate-600">Mande no grupo da equipe: quem abrir cria a conta (ou usa a que já tem) e entra aqui.</p>
+        </div>
+        {!novo && <Botao variante="secundario" onClick={() => setNovo(true)}><Plus size={16} /> Novo link</Botao>}
+      </div>
+      {novo && (
+        <form onSubmit={criar} className="grid gap-3 border-b border-slate-100 bg-slate-50 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          <Campo rotulo="Entra como">
+            <Selecao value={f.perfil} onChange={(e) => setF({ ...f, perfil: e.target.value as Perfil })}>
+              {PERFIS_CONVITE.map((p) => <option key={p} value={p}>{NOMES_PERFIL[p]}</option>)}
+            </Selecao>
+          </Campo>
+          {precisaCliente && (
+            <Campo rotulo="Cliente">
+              <Selecao required value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>
+                <option value="">Escolha…</option>
+                {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              </Selecao>
+            </Campo>
+          )}
+          <Campo rotulo="Só e-mails do domínio (opcional)">
+            <Entrada placeholder="empresa.com.br" value={f.dominio} onChange={(e) => setF({ ...f, dominio: e.target.value })} />
+          </Campo>
+          <Campo rotulo="Validade">
+            <Selecao value={f.dias} onChange={(e) => setF({ ...f, dias: e.target.value })}>
+              <option value="7">7 dias</option>
+              <option value="30">30 dias</option>
+              <option value="90">90 dias</option>
+              <option value="">Sem validade</option>
+            </Selecao>
+          </Campo>
+          <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
+            <Botao type="submit">Criar link</Botao>
+            <Botao type="button" variante="secundario" onClick={() => setNovo(false)}>Cancelar</Botao>
+            <div className="flex-1"><Alerta>{erro}</Alerta></div>
+          </div>
+        </form>
+      )}
+      {lista.length === 0 ? (
+        !novo && <p className="px-5 py-4 text-sm text-slate-600">Nenhum link ativo.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {lista.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className="block font-mono text-xs text-slate-700">{link(c)}</span>
+                <span className="block text-xs text-slate-600">
+                  {NOMES_PERFIL[c.perfil]}
+                  {c.clienteId && ` · ${clientes.find((x) => x.id === c.clienteId)?.nome ?? 'cliente'}`}
+                  {c.dominio && ` · só @${c.dominio}`}
+                  {` · ${c.expiraEm ? `vale até ${dataBr(c.expiraEm)}` : 'sem validade'}`}
+                  {` · ${c.usos} entrada(s)`}
+                </span>
+              </span>
+              <Botao variante="secundario" onClick={() => copiar(c)}><Copy size={15} /> {copiado === c.id ? 'Copiado!' : 'Copiar'}</Botao>
+              <button onClick={() => desativar(c)} className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-700" aria-label="Desativar link" title="Desativar">
+                <Trash2 size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Cartao>
   );
 }

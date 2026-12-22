@@ -15,6 +15,31 @@ import * as schema from './schema';
 
 const { artigos, artigoVersoes, ativoHistorico, ativos, categorias, chamados, clientes, ambientes, slaCriticidade, estoqueMovimentacoes, interacoes, itensEstoque, licencaAtivos, licencas, salas, setores, unidades, usuarios, conversas, mensagens, comunicados, comunicadoLeituras, incidentes, incidenteAtualizacoes, fornecedores, contratos, contratoVinculos, escalacoes, planosPreventiva, apontamentos } = schema;
 
+/** Mesmo passo da migration 0008: usuários sem conta ganham a sua (a senha passa para a conta). */
+async function vincularContas(pool: Pool) {
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    await c.query('alter table usuarios no force row level security');
+    await c.query(`insert into contas (email, nome, origem, senha_hash, criado_em)
+      select distinct on (lower(email)) lower(email), nome, 'LOCAL', senha_hash, criado_em from usuarios
+       where conta_id is null and origem_auth = 'LOCAL' and email not like '%@sem-email.local'
+       order by lower(email), (senha_hash is null), criado_em
+      on conflict do nothing`);
+    await c.query(`update usuarios u set conta_id = c.id from contas c
+      where u.conta_id is null and c.origem = 'LOCAL' and lower(u.email) = lower(c.email)`);
+    await c.query(`insert into conta_espacos (conta_id, ambiente_id, usuario_id)
+      select conta_id, ambiente_id, id from usuarios where conta_id is not null on conflict do nothing`);
+    await c.query('alter table usuarios force row level security');
+    await c.query('commit');
+  } catch (e) {
+    await c.query('rollback');
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const db = drizzle(pool, { schema });
@@ -271,6 +296,8 @@ async function main() {
       await tx.insert(apontamentos).values({ clienteId: cliente.id, tecnicoId: pessoa('rafael@demo.local').id, data: dia(-2), minutos: 120, descricao: 'Organização do rack da Sala de TI' });
     });
 
+    // Cada pessoa de exemplo vira uma conta da plataforma (e-mail + senha valem em qualquer espaço)
+    await vincularContas(pool);
     console.log('Seed concluído. Login: admin@demo.local / senha1234');
   } finally {
     await pool.end();

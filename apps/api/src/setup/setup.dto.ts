@@ -26,7 +26,8 @@ class AdminInicialDto {
   senha: string;
 }
 
-export class ConcluirSetupDto {
+/** Criar um espaço (quem já tem conta: só os dados da organização). */
+export class CriarEspacoDto {
   @IsString()
   @MinLength(2)
   @MaxLength(120)
@@ -45,14 +46,17 @@ export class ConcluirSetupDto {
   @Matches(/^#[0-9a-fA-F]{6}$/, { message: 'Cor deve estar no formato #RRGGBB' })
   corPrimaria?: string;
 
-  @ValidateNested()
-  @Type(() => AdminInicialDto)
-  admin: AdminInicialDto;
-
   /** Modo multi: aceite dos termos de uso e da política de privacidade */
   @IsOptional()
   @IsBoolean()
   aceiteTermos?: boolean;
+}
+
+/** Formulário antigo / instalação: organização e administrador (a conta é criada junto). */
+export class ConcluirSetupDto extends CriarEspacoDto {
+  @ValidateNested()
+  @Type(() => AdminInicialDto)
+  admin: AdminInicialDto;
 }
 
 export class AtualizarConfiguracaoDto {

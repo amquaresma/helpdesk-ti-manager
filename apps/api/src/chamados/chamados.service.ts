@@ -143,8 +143,8 @@ export class ChamadosService {
         ? [desc(chamados.atualizadoEm)]
         : [desc(chamados.criticidade), asc(chamados.prazoSolucao)];
 
-    const [itens, [{ total }]] = await Promise.all([
-      this.db.query.chamados.findMany({
+    // Em sequência: dentro da transação do espaço é uma conexão só
+    const itens = await this.db.query.chamados.findMany({
         where,
         orderBy: ordem,
         limit: porPagina,
@@ -158,9 +158,8 @@ export class ChamadosService {
           setor: { columns: { nome: true } },
           sala: { columns: { nome: true } },
         },
-      }),
-      this.db.select({ total: count() }).from(chamados).where(where),
-    ]);
+      });
+    const [{ total }] = await this.db.select({ total: count() }).from(chamados).where(where);
     return { itens, total, pagina: f.pagina, porPagina };
   }
 

@@ -2,7 +2,8 @@ import { ArrowLeft } from 'lucide-react';
 import { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Cartao } from '../componentes/ui';
-import { useSessao } from '../sessao';
+import { useContaOpcional } from '../contaSessao';
+import { useSessaoOpcional } from '../sessao';
 
 /**
  * Termos de uso e política de privacidade da instalação na nuvem (modo multi).
@@ -12,9 +13,10 @@ import { useSessao } from '../sessao';
 const VERSAO = '21/12/2026';
 
 function Pagina({ titulo, children }: { titulo: string; children: ReactNode }) {
-  const { usuario } = useSessao();
+  // Dentro de um espaço aparece no meio do layout; fora, ocupa a tela
+  const noEspaco = !!useSessaoOpcional();
   return (
-    <div className={usuario ? 'mx-auto max-w-3xl' : 'min-h-screen bg-slate-50 px-4 py-10'}>
+    <div className={noEspaco ? 'mx-auto max-w-3xl' : 'min-h-screen bg-slate-50 px-4 py-10'}>
       <div className="mx-auto max-w-3xl">
         <Link to="/" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
           <ArrowLeft size={15} /> Voltar
@@ -32,8 +34,10 @@ function Pagina({ titulo, children }: { titulo: string; children: ReactNode }) {
 }
 
 function Contato() {
-  const { config } = useSessao();
-  return config?.contato ? <strong>{config.contato}</strong> : <>o responsável por esta instalação</>;
+  const espaco = useSessaoOpcional();
+  const plataforma = useContaOpcional();
+  const contato = espaco?.config?.contato ?? plataforma?.status?.contato;
+  return contato ? <strong>{contato}</strong> : <>o responsável por esta instalação</>;
 }
 
 export function TermosDeUso() {

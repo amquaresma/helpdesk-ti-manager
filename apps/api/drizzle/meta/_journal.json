@@ -57,6 +57,13 @@
       "when": 1797877745910,
       "tag": "0007_fase5_gestao",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797967974189,
+      "tag": "0008_contas",
+      "breakpoints": true
     }
   ]
 }

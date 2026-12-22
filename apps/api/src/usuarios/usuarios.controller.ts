@@ -35,6 +35,12 @@ export class UsuariosController {
     return this.usuarios.preferencias(u.id, dto);
   }
 
+  @Perfis(...GESTAO)
+  @Get('verificar-email')
+  verificarEmail(@Query('email') email = '') {
+    return this.usuarios.verificarEmail(email.slice(0, 200));
+  }
+
   @Get('disponibilidade')
   disponibilidade() {
     return this.usuarios.disponibilidadeEquipe();

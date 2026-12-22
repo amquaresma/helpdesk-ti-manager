@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
-import { and, asc, eq, ilike, inArray, or, SQL } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, or, SQL, sql } from 'drizzle-orm';
 import { incluirEmCanaisAutomaticos } from '../chat/canais-padrao';
 import { TempoReal } from '../tempo-real/tempo-real.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -19,8 +19,9 @@ import {
   PERFIS_EQUIPE_TI,
   UsuarioAutenticado,
 } from '../common/tipos';
-import { Db, ehViolacaoUnica, InjectDb } from '../db/db.module';
-import { Perfil, salas, usuarios } from '../db/schema';
+import { AmbienteContexto, Db, ehViolacaoUnica, InjectDb } from '../db/db.module';
+import { ambientes, contas, Perfil, salas, usuarios } from '../db/schema';
+import { NotificacoesService } from '../notificacoes/notificacoes.module';
 import { OrganizacaoService } from '../organizacao/organizacao.service';
 import {
   AtualizarStatusDto,
@@ -55,6 +56,9 @@ export class UsuariosService {
     private readonly org: OrganizacaoService,
     private readonly auditoria: AuditoriaService,
     private readonly tempoReal: TempoReal,
+    private readonly auth: AuthService,
+    private readonly notificacoes: NotificacoesService,
+    private readonly ctx: AmbienteContexto,
   ) {}
 
   listar(
@@ -103,23 +107,42 @@ export class UsuariosService {
     });
   }
 
+  /**
+   * Adiciona uma pessoa ao espaço pelo e-mail.
+   *  - E-mail que já tem conta na plataforma: só liga a conta ao espaço (a senha continua a dela;
+   *    o espaço aparece na página inicial da pessoa).
+   *  - E-mail novo: cria a conta com a senha informada, que é PROVISÓRIA (trocada no primeiro acesso).
+   */
   async criar(dto: CriarUsuarioDto, autor: UsuarioAutenticado) {
     this.validarPerfilPermitido(dto.perfil, autor);
     const vinculos = await this.resolverVinculos(dto.perfil, dto);
+    const email = dto.email.trim().toLowerCase();
+
+    if (await this.db.query.usuarios.findFirst({ where: eq(usuarios.email, email), columns: { id: true } })) {
+      throw new ConflictException('Já existe um usuário com este e-mail neste espaço');
+    }
+    const existente = await this.auth.contaPorEmail(email);
+    if (!existente && !dto.senha) {
+      throw new BadRequestException('Defina uma senha provisória: a pessoa ainda não tem conta e vai trocá-la no primeiro acesso');
+    }
+    const conta =
+      existente ??
+      (await this.auth.criarContaLocal({ email, nome: dto.nome, senha: dto.senha, provisoria: true, criadaPorAmbienteId: autor.ambienteId }));
 
     try {
       const [novo] = await this.db
         .insert(usuarios)
         .values({
-          nome: dto.nome.trim(),
-          email: dto.email.trim().toLowerCase(),
-          senhaHash: await AuthService.hashSenha(dto.senha),
+          nome: conta.nome,
+          email: conta.email,
+          contaId: conta.id,
           perfil: dto.perfil,
           cargo: dto.cargo,
           telefone: dto.telefone,
           ...vinculos,
         })
         .returning({ id: usuarios.id });
+      await this.auth.vincular(conta.id, novo.id);
       await incluirEmCanaisAutomaticos(this.db, novo.id);
 
       const { senha: _senha, ...semSenha } = dto;
@@ -128,13 +151,47 @@ export class UsuariosService {
         acao: 'CRIAR',
         entidade: 'Usuario',
         entidadeId: novo.id,
-        descricao: `Cadastrou ${NOMES_PERFIL[dto.perfil].toLowerCase()} "${dto.nome.trim()}"`,
-        dados: { ...semSenha, nome: dto.nome.trim(), email: dto.email.trim().toLowerCase() },
+        descricao: existente
+          ? `Adicionou "${conta.nome}" (que já tinha conta) como ${NOMES_PERFIL[dto.perfil].toLowerCase()}`
+          : `Cadastrou ${NOMES_PERFIL[dto.perfil].toLowerCase()} "${conta.nome}"`,
+        dados: { ...semSenha, nome: conta.nome, email, contaExistente: !!existente },
       });
-      return this.buscar(novo.id);
+      if (existente) {
+        const amb = await this.db.query.ambientes.findFirst({ where: eq(ambientes.id, autor.ambienteId), columns: { nome: true } });
+        await this.notificacoes.notificar([novo.id], {
+          titulo: `Você foi adicionado ao espaço ${amb?.nome ?? ''}`.trim(),
+          texto: `${autor.nome} adicionou você como ${NOMES_PERFIL[dto.perfil].toLowerCase()}.`,
+          link: '/',
+        });
+      }
+      return { ...(await this.buscar(novo.id)), contaExistente: !!existente };
     } catch (erro) {
       throw this.traduzirErro(erro);
     }
+  }
+
+  /** Para o formulário de "Novo usuário": o e-mail já tem conta? (aí não se define senha) */
+  async verificarEmail(emailBruto: string) {
+    const email = emailBruto.trim().toLowerCase();
+    const conta = await this.auth.contaPorEmail(email);
+    const noEspaco = await this.db.query.usuarios.findFirst({ where: eq(usuarios.email, email), columns: { id: true, ativo: true } });
+    return { contaExistente: !!conta, jaNoEspaco: !!noEspaco, ativoNoEspaco: noEspaco?.ativo ?? null };
+  }
+
+  /**
+   * Nome, e-mail e senha são da CONTA (a pessoa). Um admin só mexe neles se a conta participa
+   * apenas deste espaço; senão quem muda é a própria pessoa, em "Minha conta".
+   */
+  private async contaSoDeste(usuarioId: string, acao: string) {
+    const u = await this.db.query.usuarios.findFirst({ where: eq(usuarios.id, usuarioId), with: { conta: true } });
+    if (!u?.conta) return null;
+    const espacos = await this.auth.espacosDaConta(u.conta.id);
+    if (espacos.some((e) => e.ambienteId !== this.ctx.atual())) {
+      throw new ConflictException(
+        `${u.nome} usa a mesma conta em outros espaços, então ${acao} é com ela: em "Minha conta" ou em "Esqueci minha senha".`,
+      );
+    }
+    return u.conta;
   }
 
   async atualizar(id: string, dto: AtualizarUsuarioDto, autor: UsuarioAutenticado) {
@@ -158,6 +215,13 @@ export class UsuariosService {
       throw new BadRequestException('Você não pode desativar nem mudar o perfil da própria conta');
     }
 
+    const mudaIdentidade =
+      (dto.nome !== undefined && dto.nome.trim() !== atual.nome) ||
+      (dto.email !== undefined && dto.email.trim().toLowerCase() !== atual.email) ||
+      (dto.usuarioRede !== undefined &&
+        (dto.usuarioRede === null ? atual.usuarioRede !== null : dto.usuarioRede.trim().toLowerCase().split('\\').pop() !== atual.usuarioRede));
+    const conta = mudaIdentidade ? await this.contaSoDeste(id, 'o nome, o e-mail e o login') : null;
+
     const vinculos = await this.resolverVinculos(dto.perfil ?? atual.perfil, {
       clienteId: dto.clienteId ?? atual.clienteId,
       setorId: dto.setorId !== undefined ? dto.setorId : atual.setorId,
@@ -179,6 +243,22 @@ export class UsuariosService {
           ...(dto.ativo === false && { status: 'OFFLINE' as const }),
         })
         .where(eq(usuarios.id, id));
+      if (conta) {
+        const novoEmail = dto.email?.trim().toLowerCase();
+        const paraRede = dto.usuarioRede ? { origem: 'LDAP' as const, senhaHash: null, senhaProvisoria: false } : {};
+        const paraLocal = dto.usuarioRede === null ? { origem: 'LOCAL' as const } : {};
+        try {
+          await this.db
+            .update(contas)
+            .set({ nome: dto.nome?.trim(), email: novoEmail, ...paraRede, ...paraLocal })
+            .where(eq(contas.id, conta.id));
+        } catch (e) {
+          if (ehViolacaoUnica(e)) throw new ConflictException('Já existe uma conta na plataforma com esse e-mail');
+          throw e;
+        }
+      }
+      // Reativado: o espaço volta para a página inicial da pessoa
+      if (dto.ativo === true && atual.contaId) await this.auth.vincular(atual.contaId, id);
       // Desativado: perde a conexão em tempo real na hora (a API já recusa o token)
       if (dto.ativo === false) this.tempoReal.desconectar(id);
       await this.auditoria.registrar({
@@ -212,22 +292,40 @@ export class UsuariosService {
     return this.buscar(usuarioId);
   }
 
+  /** Admin define uma senha PROVISÓRIA (só para contas que participam apenas deste espaço). */
   async redefinirSenha(id: string, dto: RedefinirSenhaDto, autor: UsuarioAutenticado) {
     const alvo = await this.db.query.usuarios.findFirst({ where: eq(usuarios.id, id) });
     if (!alvo) throw new NotFoundException('Usuário não encontrado');
     if (alvo.perfil === 'ADMIN' && autor.perfil !== 'ADMIN') {
       throw new ForbiddenException('Só um administrador pode redefinir a senha de outro administrador');
     }
-    await this.db
-      .update(usuarios)
-      .set({ senhaHash: await AuthService.hashSenha(dto.novaSenha), origemAuth: 'LOCAL' })
-      .where(eq(usuarios.id, id));
+    const conta = await this.contaSoDeste(id, 'a senha');
+    const dados = {
+      senhaHash: await AuthService.hashSenha(dto.novaSenha),
+      senhaProvisoria: true,
+      criadaPorAmbienteId: autor.ambienteId,
+      origem: 'LOCAL' as const,
+      versaoSessao: sql`${contas.versaoSessao} + 1`,
+    };
+    try {
+      if (conta) {
+        await this.db.update(contas).set(dados).where(eq(contas.id, conta.id));
+      } else {
+        const nova = await this.auth.criarContaLocal({ email: alvo.email, nome: alvo.nome, senha: dto.novaSenha, provisoria: true, criadaPorAmbienteId: autor.ambienteId });
+        await this.auth.vincular(nova.id, id);
+      }
+    } catch (e) {
+      if (ehViolacaoUnica(e)) throw new ConflictException('Já existe uma conta na plataforma com o e-mail desta pessoa');
+      throw e;
+    }
+    await this.db.update(usuarios).set({ origemAuth: 'LOCAL', usuarioRede: null }).where(eq(usuarios.id, id));
+    this.tempoReal.desconectar(id);
     await this.auditoria.registrar({
       usuarioId: autor.id,
       acao: 'REDEFINIR_SENHA',
       entidade: 'Usuario',
       entidadeId: id,
-      descricao: `Redefiniu a senha de "${alvo.nome}"`,
+      descricao: `Definiu uma senha provisória para "${alvo.nome}"`,
     });
     return { ok: true };
   }
@@ -237,26 +335,23 @@ export class UsuariosService {
     return this.buscar(usuarioId);
   }
 
+  /** Compatibilidade: a senha é da conta (vale para todos os espaços). Devolve a sessão nova. */
   async trocarSenha(usuarioId: string, dto: TrocarSenhaDto) {
-    const usuario = await this.db.query.usuarios.findFirst({ where: eq(usuarios.id, usuarioId) });
-    if (usuario?.origemAuth === 'LDAP') {
+    const u = await this.db.query.usuarios.findFirst({ where: eq(usuarios.id, usuarioId), with: { conta: true } });
+    if (u?.origemAuth === 'LDAP' || u?.conta?.origem === 'LDAP') {
       throw new BadRequestException('Você entra com a senha da rede. Troque-a pelo Windows ou com a TI.');
     }
-    if (!usuario?.senhaHash || !(await bcrypt.compare(dto.senhaAtual, usuario.senhaHash))) {
+    if (!u?.conta?.senhaHash || !(await bcrypt.compare(dto.senhaAtual, u.conta.senhaHash))) {
       throw new BadRequestException('Senha atual incorreta');
     }
-    await this.db
-      .update(usuarios)
-      .set({ senhaHash: await AuthService.hashSenha(dto.novaSenha) })
-      .where(eq(usuarios.id, usuarioId));
-    await this.auditoria.registrar({
-      usuarioId,
-      acao: 'TROCAR_SENHA',
-      entidade: 'Usuario',
-      entidadeId: usuarioId,
-      descricao: 'Trocou a própria senha',
-    });
-    return { ok: true };
+    const [c] = await this.db
+      .update(contas)
+      .set({ senhaHash: await AuthService.hashSenha(dto.novaSenha), senhaProvisoria: false, versaoSessao: sql`${contas.versaoSessao} + 1` })
+      .where(eq(contas.id, u.conta.id))
+      .returning();
+    await this.auditoria.registrar({ usuarioId, acao: 'TROCAR_SENHA', entidade: 'Usuario', entidadeId: usuarioId, descricao: 'Trocou a própria senha' });
+    const sessao = await this.auth.emitirSessao(usuarioId, c);
+    return { ok: true, token: sessao.token, tokenConta: await this.auth.tokenConta(c.id) };
   }
 
   // ---------- Regras ----------

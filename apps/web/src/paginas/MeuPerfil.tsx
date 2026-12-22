@@ -1,16 +1,15 @@
-import { CheckCircle2, FileSignature, KeyRound, Mail, Monitor, Network } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FileSignature, KeyRound, Mail, Monitor, Network } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { dataHora } from '../componentes/chamados';
 import { api } from '../api';
-import { Alerta, Botao, Cabecalho, Campo, Cartao, Entrada } from '../componentes/ui';
+import { Cabecalho, Cartao } from '../componentes/ui';
 import { useSessao } from '../sessao';
 import { AtivoResumo, codigoAtivo, descricaoAtivo, NOMES_PERFIL, TermoResumo } from '../tipos';
 
-export default function MinhaConta() {
+/** Meu perfil DENTRO do espaço: perfil, local, equipamentos e avisos daqui. Nome, e-mail e senha ficam em Minha conta. */
+export default function MeuPerfil() {
   const { usuario, recarregarUsuario } = useSessao();
-  const [senhas, setSenhas] = useState({ atual: '', nova: '', confirmacao: '' });
-  const [msgSenha, setMsgSenha] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvandoEmail, setSalvandoEmail] = useState(false);
   const [equipamentos, setEquipamentos] = useState<AtivoResumo[]>([]);
   const [termos, setTermos] = useState<TermoResumo[]>([]);
@@ -25,18 +24,6 @@ export default function MinhaConta() {
   const rede = usuario.origemAuth === 'LDAP';
   const semEmail = usuario.email.endsWith('@sem-email.local');
 
-  async function trocarSenha(e: FormEvent) {
-    e.preventDefault();
-    if (senhas.nova !== senhas.confirmacao) return setMsgSenha({ ok: false, texto: 'A confirmação não confere com a nova senha' });
-    try {
-      await api('/usuarios/me/senha', { metodo: 'PATCH', corpo: { senhaAtual: senhas.atual, novaSenha: senhas.nova } });
-      setSenhas({ atual: '', nova: '', confirmacao: '' });
-      setMsgSenha({ ok: true, texto: 'Senha alterada.' });
-    } catch (e) {
-      setMsgSenha({ ok: false, texto: (e as Error).message });
-    }
-  }
-
   async function alternarEmail() {
     setSalvandoEmail(true);
     await api('/usuarios/me/preferencias', { metodo: 'PATCH', corpo: { receberEmail: !usuario!.receberEmail } }).catch(() => {});
@@ -46,7 +33,7 @@ export default function MinhaConta() {
 
   return (
     <>
-      <Cabecalho titulo="Minha conta" />
+      <Cabecalho titulo="Meu perfil neste espaço" descricao="Seu perfil, local e equipamentos aqui. Nome, e-mail e senha são da sua conta e valem em todos os espaços." />
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Cartao className="divide-y divide-slate-100 text-sm">
           <Linha rotulo="Nome" valor={usuario.nome} />
@@ -117,32 +104,12 @@ export default function MinhaConta() {
             </div>
           </Cartao>
 
-          <Cartao className="p-5">
-            <p className="mb-3 flex items-center gap-2 font-medium text-slate-900"><KeyRound size={16} /> Senha</p>
-            {rede ? (
-              <p className="text-sm text-slate-500">Sua senha é a mesma do computador (rede). Para trocá-la, use o Windows ou fale com a TI.</p>
-            ) : (
-              <form onSubmit={trocarSenha} className="space-y-3">
-                <Campo rotulo="Senha atual">
-                  <Entrada type="password" autoComplete="current-password" required value={senhas.atual} onChange={(e) => setSenhas({ ...senhas, atual: e.target.value })} />
-                </Campo>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Campo rotulo="Nova senha" dica="Mínimo de 8 caracteres">
-                    <Entrada type="password" autoComplete="new-password" required minLength={8} value={senhas.nova} onChange={(e) => setSenhas({ ...senhas, nova: e.target.value })} />
-                  </Campo>
-                  <Campo rotulo="Confirmar">
-                    <Entrada type="password" autoComplete="new-password" required value={senhas.confirmacao} onChange={(e) => setSenhas({ ...senhas, confirmacao: e.target.value })} />
-                  </Campo>
-                </div>
-                {msgSenha &&
-                  (msgSenha.ok ? (
-                    <p className="flex items-center gap-1.5 text-sm text-emerald-700"><CheckCircle2 size={16} /> {msgSenha.texto}</p>
-                  ) : (
-                    <Alerta>{msgSenha.texto}</Alerta>
-                  ))}
-                <Botao type="submit">Trocar senha</Botao>
-              </form>
-            )}
+          <Cartao className="flex items-center justify-between gap-4 p-5">
+            <div>
+              <p className="flex items-center gap-2 font-medium text-slate-900"><KeyRound size={16} /> Nome, e-mail e senha</p>
+              <p className="mt-1 text-sm text-slate-600">São da sua conta e valem em todos os seus espaços.</p>
+            </div>
+            <a href="/conta" className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Minha conta</a>
           </Cartao>
         </div>
       </div>

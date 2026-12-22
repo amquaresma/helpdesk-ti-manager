@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -9,13 +10,13 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { and, asc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { ehEquipeTi } from '../common/tipos';
 import { incluirEmCanaisAutomaticos } from '../chat/canais-padrao';
 import { modoAmbientes } from '../db/contexto';
 import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
-import { ambientes, clientes, usuarios } from '../db/schema';
+import { ambientes, clientes, contaEspacos, contas, usuarios } from '../db/schema';
 import { ErroConexaoLdap, LdapService, normalizarLogin, UsuarioRede } from '../integracoes/ldap.service';
 import { ParametrosService } from '../integracoes/parametros.service';
 
@@ -43,6 +44,7 @@ export const COLUNAS_USUARIO_PUBLICO = {
 
 /** Limite simples de tentativas erradas por login (evita adivinhação e bloqueio da conta no AD). */
 const MAX_TENTATIVAS = 8;
+export const SENHA_MINIMA = 8;
 const JANELA_MS = 15 * 60 * 1000;
 
 @Injectable()
@@ -59,18 +61,23 @@ export class AuthService {
   ) {}
 
   /**
-   * Login por e-mail ou usuário de rede.
-   * 1. Conta local (com senha no sistema) → confere aqui. O admin do setup sempre entra assim.
-   * 2. Senão, se o login de rede estiver ativo → confere no AD e cria/atualiza a conta.
+   * Login "direto num espaço" (compatível com a versão anterior e com integrações):
+   * confere a conta e já devolve a sessão do espaço informado (no modo único, o da instalação).
    */
   async login(identificador: string, senha: string, ip?: string, slug?: string) {
     const amb = await this.resolverAmbiente(slug);
-    // O resto acontece DENTRO do ambiente: só enxerga as contas dele
-    return this.ctx.executar(amb.id, () => this.loginNoAmbiente(amb.id, identificador, senha, ip));
+    const conta = await this.autenticar(identificador, senha, amb.id);
+    const vinculo = await this.db.query.contaEspacos.findFirst({
+      where: and(eq(contaEspacos.contaId, conta.id), eq(contaEspacos.ambienteId, amb.id)),
+    });
+    // Conta certa, espaço errado: mesma resposta de senha errada (não revela quem participa de onde)
+    if (!vinculo) throw new UnauthorizedException('Usuário ou senha incorretos');
+    const sessao = await this.entrarNoEspaco(conta.id, amb.id, ip, true);
+    return { ...sessao, tokenConta: await this.tokenConta(conta.id) };
   }
 
   /** Modo único: o ambiente da instalação. Modo multi: o do endereço informado. */
-  private async resolverAmbiente(slug?: string) {
+  async resolverAmbiente(slug?: string) {
     if (modoAmbientes() === 'unico') {
       const amb = await this.db.query.ambientes.findFirst({ orderBy: asc(ambientes.criadoEm) });
       if (!amb) throw new ConflictException('O sistema ainda não foi configurado');
@@ -79,39 +86,52 @@ export class AuthService {
     const amb = slug
       ? await this.db.query.ambientes.findFirst({ where: and(eq(ambientes.slug, slug.toLowerCase()), eq(ambientes.ativo, true)) })
       : undefined;
-    if (!amb) throw new NotFoundException(slug ? 'Ambiente não encontrado. Confira o endereço.' : 'Informe o ambiente');
+    if (!amb) throw new NotFoundException(slug ? 'Espaço não encontrado. Confira o endereço.' : 'Informe o espaço');
     return amb;
   }
 
-  private async loginNoAmbiente(ambienteId: string, identificador: string, senha: string, ip?: string) {
-    // Bloqueio por tentativas vale por ambiente: "joao" de uma empresa não trava o de outra
+  /**
+   * Confere quem é a pessoa e devolve a CONTA.
+   * 1. E-mail de uma conta da plataforma → confere a senha dela.
+   * 2. Senão, login de rede do espaço indicado (ou o da instalação, no modo único), se estiver ativo.
+   *    O AD de um espaço só responde por uma conta de rede DAQUELE espaço.
+   */
+  async autenticar(identificador: string, senha: string, ambienteRedeId?: string | null) {
     const login = normalizarLogin(identificador);
-    const chave = `${ambienteId}:${login}`;
+    const chave = `conta:${login}`;
     this.verificarBloqueio(chave);
-    const erro = new UnauthorizedException('Usuário ou senha incorretos');
+    const erro = new UnauthorizedException('E-mail ou senha incorretos');
 
-    const local = await this.db.query.usuarios.findFirst({
-      where: or(eq(usuarios.email, login), eq(usuarios.usuarioRede, login)),
-    });
-
-    if (local && local.origemAuth === 'LOCAL') {
-      if (!local.ativo || !local.senhaHash || !(await bcrypt.compare(senha, local.senhaHash))) {
+    const conta = login.includes('@')
+      ? await this.db.query.contas.findFirst({ where: and(sql`lower(${contas.email}) = ${login}`, eq(contas.origem, 'LOCAL')) })
+      : undefined;
+    if (conta) {
+      if (!conta.senhaHash || !(await bcrypt.compare(senha, conta.senhaHash))) {
         this.falhou(chave);
-        throw erro;
+        throw conta.senhaHash ? erro : new UnauthorizedException('Esta conta ainda não tem senha. Use "Esqueci minha senha".');
       }
       this.tentativas.delete(chave);
-      return this.concluir(local.id, ip, 'Entrou no sistema');
+      return conta;
     }
 
+    if (!ambienteRedeId && modoAmbientes() === 'unico') {
+      ambienteRedeId = (await this.db.query.ambientes.findFirst({ orderBy: asc(ambientes.criadoEm), columns: { id: true } }))?.id;
+    }
+    if (!ambienteRedeId) {
+      this.falhou(chave);
+      throw erro;
+    }
+    const contaRede = await this.ctx.executar(ambienteRedeId, () => this.loginDeRede(login, senha, chave, erro));
+    this.tentativas.delete(chave);
+    return contaRede;
+  }
+
+  private async loginDeRede(login: string, senha: string, chave: string, erro: UnauthorizedException) {
     const cfg = await this.parametros.obter('ldap');
     if (!cfg.ativo) {
       this.falhou(chave);
-      if (local?.origemAuth === 'LDAP') {
-        throw new UnauthorizedException('O login de rede está desativado. Fale com a TI.');
-      }
       throw erro;
     }
-
     let rede: UsuarioRede | null;
     try {
       rede = await this.ldap.autenticar(cfg, login, senha);
@@ -125,9 +145,71 @@ export class AuthService {
       this.falhou(chave);
       throw erro;
     }
-    this.tentativas.delete(chave);
-    const id = await this.sincronizarUsuarioRede(rede);
-    return this.concluir(id, ip, 'Entrou no sistema (login de rede)');
+    const usuarioId = await this.sincronizarUsuarioRede(rede);
+    return this.contaDeRede(usuarioId);
+  }
+
+  /** A conta de rede do usuário (criada no primeiro login). Nunca uma conta da plataforma com outros espaços. */
+  private async contaDeRede(usuarioId: string) {
+    const u = await this.db.query.usuarios.findFirst({ where: eq(usuarios.id, usuarioId), with: { conta: true } });
+    if (!u) throw new UnauthorizedException('Usuário não encontrado');
+    if (u.conta) {
+      if (u.conta.origem === 'LDAP') return u.conta;
+      const outros = await this.db.query.contaEspacos.findMany({ where: eq(contaEspacos.contaId, u.conta.id), columns: { ambienteId: true } });
+      if (outros.some((o) => o.ambienteId !== this.ctx.atual())) {
+        throw new UnauthorizedException('Esta pessoa usa uma conta da plataforma em outros espaços. Entre com e-mail e senha.');
+      }
+      const [conv] = await this.db
+        .update(contas)
+        .set({ origem: 'LDAP', senhaHash: null, senhaProvisoria: false })
+        .where(eq(contas.id, u.conta.id))
+        .returning();
+      return conv;
+    }
+    const [nova] = await this.db
+      .insert(contas)
+      .values({ email: u.email, nome: u.nome, origem: 'LDAP', criadaPorAmbienteId: this.ctx.atual() })
+      .returning();
+    await this.db.update(usuarios).set({ contaId: nova.id }).where(eq(usuarios.id, u.id));
+    await this.db.insert(contaEspacos).values({ contaId: nova.id, ambienteId: this.ctx.atual(), usuarioId: u.id }).onConflictDoNothing();
+    return nova;
+  }
+
+  /**
+   * Sessão de um espaço para a conta. Confere se ela participa, se o usuário está ativo
+   * e se a senha provisória (definida por um admin) já foi trocada.
+   */
+  async entrarNoEspaco(contaId: string, ambienteId: string, ip?: string, registrarSempre = false) {
+    const conta = await this.db.query.contas.findFirst({ where: eq(contas.id, contaId) });
+    const vinculo = await this.db.query.contaEspacos.findFirst({
+      where: and(eq(contaEspacos.contaId, contaId), eq(contaEspacos.ambienteId, ambienteId)),
+    });
+    if (!conta || !vinculo) throw new ForbiddenException('Você não participa deste espaço');
+    if (conta.senhaProvisoria && conta.criadaPorAmbienteId !== ambienteId) {
+      throw new ForbiddenException('Crie a sua senha antes de entrar neste espaço');
+    }
+    const agora = new Date();
+    const recente = vinculo.ultimoAcesso && agora.getTime() - vinculo.ultimoAcesso.getTime() < 30 * 60 * 1000;
+    const sessao = await this.ctx.executar(ambienteId, async () => {
+      const u = await this.db.query.usuarios.findFirst({ where: eq(usuarios.id, vinculo.usuarioId), columns: { id: true, ativo: true } });
+      if (!u) throw new ForbiddenException('Você não participa deste espaço');
+      if (!u.ativo) throw new ForbiddenException('Seu acesso a este espaço foi desativado. Fale com o administrador dele.');
+      await this.db.update(usuarios).set({ ultimoLogin: agora }).where(eq(usuarios.id, u.id));
+      // Abrir o espaço de novo em outra aba não precisa encher a auditoria
+      if (registrarSempre || !recente) {
+        await this.auditoria.registrar({ usuarioId: u.id, acao: 'LOGIN', entidade: 'Usuario', entidadeId: u.id, descricao: 'Entrou no sistema', ip });
+      }
+      return this.emitirSessao(u.id, conta);
+    });
+    await this.db.update(contaEspacos).set({ ultimoAcesso: agora }).where(eq(contaEspacos.usuarioId, vinculo.usuarioId));
+    await this.db.update(contas).set({ ultimoAcesso: agora }).where(eq(contas.id, contaId));
+    return sessao;
+  }
+
+  /** Sessão da conta (página inicial, minha conta, notificações de todos os espaços). */
+  async tokenConta(contaId: string) {
+    const c = await this.db.query.contas.findFirst({ where: eq(contas.id, contaId), columns: { versaoSessao: true } });
+    return this.jwt.signAsync({ sub: contaId, tipo: 'conta', v: c?.versaoSessao ?? 1 });
   }
 
   /** Cria a conta no primeiro acesso ou atualiza nome, e-mail, cargo e perfil a partir do AD. */
@@ -229,12 +311,6 @@ export class AuthService {
     return cliente.id;
   }
 
-  private async concluir(usuarioId: string, ip: string | undefined, descricao: string) {
-    await this.db.update(usuarios).set({ ultimoLogin: new Date() }).where(eq(usuarios.id, usuarioId));
-    await this.auditoria.registrar({ usuarioId, acao: 'LOGIN', entidade: 'Usuario', entidadeId: usuarioId, descricao, ip });
-    return this.emitirSessao(usuarioId);
-  }
-
   private verificarBloqueio(login: string) {
     const t = this.tentativas.get(login);
     if (t && Date.now() - t.desde < JANELA_MS && t.qtd >= MAX_TENTATIVAS) {
@@ -249,9 +325,14 @@ export class AuthService {
     if (this.tentativas.size > 10_000) this.tentativas.clear(); // não deixa crescer sem limite
   }
 
-  async emitirSessao(usuarioId: string) {
+  /** Sessão do espaço atual para o usuário (leva junto a conta e a versão da sessão dela). */
+  async emitirSessao(usuarioId: string, conta?: { id: string; versaoSessao: number } | null) {
     const usuario = await this.perfil(usuarioId);
-    const token = await this.jwt.signAsync({ sub: usuario.id, amb: this.ctx.atual() });
+    const c =
+      conta ??
+      (await this.db.query.usuarios.findFirst({ where: eq(usuarios.id, usuarioId), columns: {}, with: { conta: { columns: { id: true, versaoSessao: true } } } }))
+        ?.conta;
+    const token = await this.jwt.signAsync({ sub: usuario.id, amb: this.ctx.atual(), ...(c && { cta: c.id, v: c.versaoSessao }) });
     return { token, usuario };
   }
 
@@ -267,6 +348,49 @@ export class AuthService {
     });
     if (!usuario) throw new NotFoundException('Usuário não encontrado');
     return usuario;
+  }
+
+  // ---------- Contas e vínculos (usados no cadastro, no convite e quando o admin adiciona alguém) ----------
+
+  /** Conta da plataforma (e-mail e senha) com este e-mail, se existir. */
+  contaPorEmail(email: string) {
+    return this.db.query.contas.findFirst({
+      where: and(sql`lower(${contas.email}) = ${email.trim().toLowerCase()}`, eq(contas.origem, 'LOCAL')),
+    });
+  }
+
+  async criarContaLocal(d: { email: string; nome: string; senha?: string | null; provisoria?: boolean; criadaPorAmbienteId?: string; termos?: string | null }) {
+    try {
+      const [c] = await this.db
+        .insert(contas)
+        .values({
+          email: d.email.trim().toLowerCase(),
+          nome: d.nome.trim(),
+          senhaHash: d.senha ? await AuthService.hashSenha(d.senha) : null,
+          senhaProvisoria: !!d.provisoria,
+          criadaPorAmbienteId: d.criadaPorAmbienteId,
+          termosAceitos: d.termos ?? null,
+        })
+        .returning();
+      return c;
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') throw new ConflictException('Já existe uma conta com esse e-mail');
+      throw e;
+    }
+  }
+
+  /** Liga o usuário (do espaço atual) à conta. */
+  async vincular(contaId: string, usuarioId: string) {
+    await this.db.update(usuarios).set({ contaId }).where(eq(usuarios.id, usuarioId));
+    await this.db
+      .insert(contaEspacos)
+      .values({ contaId, ambienteId: this.ctx.atual(), usuarioId })
+      .onConflictDoUpdate({ target: [contaEspacos.contaId, contaEspacos.ambienteId], set: { usuarioId } });
+  }
+
+  /** Em quantos espaços a conta participa (para saber se um admin pode mexer no nome/e-mail/senha dela). */
+  async espacosDaConta(contaId: string) {
+    return this.db.query.contaEspacos.findMany({ where: eq(contaEspacos.contaId, contaId), columns: { ambienteId: true, usuarioId: true } });
   }
 
   static hashSenha(senha: string) {

@@ -17,7 +17,7 @@ function EnderecoAmbiente() {
   const { config } = useSessao();
   const [copiado, setCopiado] = useState(false);
   if (config?.modoInstalacao !== 'multi' || !config.slug) return null;
-  const link = `${window.location.origin}/entrar/${config.slug}`;
+  const link = `${window.location.origin}/e/${config.slug}`;
   return (
     <Cartao className="mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
       <div>

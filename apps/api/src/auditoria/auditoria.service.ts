@@ -33,16 +33,15 @@ export class AuditoriaService {
     if (f.usuarioId) condicoes.push(eq(auditoria.usuarioId, f.usuarioId));
     const where = condicoes.length ? and(...condicoes) : undefined;
 
-    const [itens, [{ total }]] = await Promise.all([
-      this.db.query.auditoria.findMany({
+    // Em sequência: dentro da transação do espaço é uma conexão só
+    const itens = await this.db.query.auditoria.findMany({
         where,
         orderBy: desc(auditoria.criadoEm),
         offset: (f.pagina - 1) * f.porPagina,
         limit: f.porPagina,
         with: { usuario: { columns: { id: true, nome: true, email: true } } },
-      }),
-      this.db.select({ total: count() }).from(auditoria).where(where),
-    ]);
+      });
+    const [{ total }] = await this.db.select({ total: count() }).from(auditoria).where(where);
     return { itens, total, pagina: f.pagina, porPagina: f.porPagina };
   }
 }

@@ -11,7 +11,11 @@ import {
   Briefcase,
   Building2,
   LayoutDashboard,
-  LogOut,
+  Check,
+  ChevronsUpDown,
+  Home,
+  IdCard,
+  Plus,
   Megaphone,
   Menu,
   MessagesSquare,
@@ -22,12 +26,13 @@ import {
   Ticket,
   Users,
 } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import { TempoRealProvider, useEvento } from '../tempoReal';
 import Avisos from './Avisos';
 import Notificacoes from './Notificacoes';
+import { MenuConta } from './plataforma';
 import { useSessao } from '../sessao';
 import { EQUIPE_TI, NOMES_PERFIL, Perfil, STATUS, StatusDisponibilidade } from '../tipos';
 
@@ -118,8 +123,58 @@ export default function Layout() {
   );
 }
 
+/** Topo do menu: o espaço atual e, ao clicar, os outros espaços da conta. */
+function TrocarEspaco() {
+  const { config, espacos, slug, conta } = useSessao();
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setAberto(false);
+    document.addEventListener('mousedown', fora);
+    return () => document.removeEventListener('mousedown', fora);
+  }, [aberto]);
+  const outros = espacos.filter((e) => e.ativo);
+  return (
+    <div ref={ref} className="relative border-b border-slate-200">
+      <button
+        onClick={() => setAberto(!aberto)}
+        className="flex h-16 w-full items-center gap-3 px-5 text-left hover:bg-slate-50"
+        aria-haspopup="menu"
+        aria-expanded={aberto}
+        title="Trocar de espaço"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primaria text-sm font-bold text-white">{config?.nomeOrganizacao?.charAt(0)}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-slate-900">{config?.nomeOrganizacao}</span>
+          <span className="block text-xs text-slate-500">{config?.modo === 'MSP' ? 'Modo MSP' : 'TI interna'}</span>
+        </span>
+        <ChevronsUpDown size={16} className="shrink-0 text-slate-500" />
+      </button>
+      {aberto && (
+        <div role="menu" className="absolute left-3 right-3 top-full z-50 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+          <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Seus espaços</p>
+          {outros.map((e) => (
+            <a key={e.slug} href={`/e/${e.slug}`} role="menuitem" className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+              <span className="h-5 w-5 shrink-0 rounded" style={{ background: e.corPrimaria }} aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{e.nome}</span>
+              {e.slug === slug ? <Check size={15} className="text-primaria" /> : e.naoLidas > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-semibold text-white">{e.naoLidas}</span>}
+            </a>
+          ))}
+          <div className="mt-1 border-t border-slate-100 pt-1">
+            <a href="/?inicio=1" role="menuitem" className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><Home size={16} /> Página inicial</a>
+            {config?.cadastroAberto && conta?.origem === 'LOCAL' && (
+              <a href="/criar-espaco" role="menuitem" className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><Plus size={16} /> Criar espaço</a>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LayoutInterno() {
-  const { config, usuario, sair, recarregarUsuario } = useSessao();
+  const { config, usuario, conta, sair, recarregarUsuario } = useSessao();
   const [menuAberto, setMenuAberto] = useState(false);
   const naoLidas = useNaoLidasChat();
   // O chat ocupa a tela inteira (lista + conversa), sem rolar a página
@@ -146,15 +201,7 @@ function LayoutInterno() {
           menuAberto ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primaria text-sm font-bold text-white">
-            {config?.nomeOrganizacao?.charAt(0)}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900">{config?.nomeOrganizacao}</p>
-            <p className="text-xs text-slate-500">{config?.modo === 'MSP' ? 'Modo MSP' : 'TI interna'}</p>
-          </div>
-        </div>
+        <TrocarEspaco />
         <nav className="h-[calc(100%-4rem)] overflow-y-auto p-3">
           {secoes.map((g) => (
             <div key={g.secao ?? 'inicio'} className="mb-3 space-y-0.5">
@@ -213,13 +260,19 @@ function LayoutInterno() {
                 </select>
               </label>
             )}
-            <Link to="/conta" className="hidden rounded-lg px-2 py-1 text-right hover:bg-slate-50 sm:block" title="Minha conta">
+            <Link to="/perfil" className="hidden rounded-lg px-2 py-1 text-right hover:bg-slate-50 sm:block" title="Meu perfil neste espaço">
               <p className="text-sm font-medium text-slate-900">{usuario.nome}</p>
               <p className="text-xs text-slate-500">{NOMES_PERFIL[usuario.perfil]}</p>
             </Link>
-            <button onClick={sair} className="text-slate-500 hover:text-slate-600" title="Sair" aria-label="Sair">
-              <LogOut size={18} />
-            </button>
+            <MenuConta
+              conta={conta ?? usuario}
+              aoSair={sair}
+              extra={
+                <Link to="/perfil" className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50" role="menuitem">
+                  <IdCard size={16} /> Meu perfil neste espaço
+                </Link>
+              }
+            />
           </div>
         </header>
         <main className={telaCheia ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 p-4 print:p-0 lg:p-8'}>

@@ -86,6 +86,102 @@ export const ambientes = pgTable('ambientes', {
   ...datas,
 });
 
+// =====================================================================
+// CONTAS — identidade única na plataforma (vale para todos os espaços)
+// =====================================================================
+//
+// Uma CONTA (e-mail + senha) é a pessoa. Em cada espaço (ambiente) em que participa,
+// ela tem um USUÁRIO (perfil, setor, chamados…), ligado à conta por usuarios.conta_id.
+// Estas tabelas são da plataforma, sem RLS: só a API mexe nelas, e sempre filtrando pela conta.
+
+/**
+ * LOCAL: entra com e-mail e senha da plataforma (pode estar em vários espaços).
+ * LDAP: entra com o usuário de rede de UM espaço (o AD daquele espaço só responde por ele).
+ */
+export const contas = pgTable(
+  'contas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull(),
+    nome: text('nome').notNull(),
+    origem: origemAuth('origem').notNull().default('LOCAL'),
+    senhaHash: text('senha_hash'),
+    /** definida por um administrador: precisa ser trocada no primeiro acesso */
+    senhaProvisoria: boolean('senha_provisoria').notNull().default(false),
+    /** espaço que criou a conta (senha provisória só vale nele) */
+    criadaPorAmbienteId: uuid('criada_por_ambiente_id').references(() => ambientes.id, { onDelete: 'set null' }),
+    /** sobe a cada troca de senha: derruba as sessões abertas */
+    versaoSessao: integer('versao_sessao').notNull().default(1),
+    passoAPassoOculto: boolean('passo_a_passo_oculto').notNull().default(false),
+    termosAceitos: text('termos_aceitos'),
+    ultimoAcesso: timestamp('ultimo_acesso', { withTimezone: true }),
+    ...datas,
+  },
+  (t) => [uniqueIndex('contas_email_local_uq').on(sql`lower(${t.email})`).where(sql`${t.origem} = 'LOCAL'`)],
+);
+
+/** Em quais espaços cada conta participa (índice da plataforma; o detalhe fica em usuarios). */
+export const contaEspacos = pgTable(
+  'conta_espacos',
+  {
+    contaId: uuid('conta_id')
+      .notNull()
+      .references(() => contas.id, { onDelete: 'cascade' }),
+    ambienteId: uuid('ambiente_id')
+      .notNull()
+      .references(() => ambientes.id, { onDelete: 'cascade' }),
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references((): AnyPgColumn => usuarios.id, { onDelete: 'cascade' }),
+    ultimoAcesso: timestamp('ultimo_acesso', { withTimezone: true }),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.contaId, t.ambienteId] }),
+    uniqueIndex('conta_espacos_usuario_uq').on(t.usuarioId),
+    index('conta_espacos_ambiente_idx').on(t.ambienteId),
+  ],
+);
+
+/** Link de convite de um espaço: quem abre, cria/entra na conta e passa a participar. */
+export const convites = pgTable(
+  'convites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ambienteId: uuid('ambiente_id')
+      .notNull()
+      .references(() => ambientes.id, { onDelete: 'cascade' }),
+    codigo: text('codigo').notNull().unique(),
+    perfil: perfil('perfil').notNull().default('COLABORADOR'),
+    /** modo MSP: de qual cliente é quem entra (gestor/colaborador) */
+    clienteId: uuid('cliente_id'),
+    /** só e-mails deste domínio (ex.: prefeitura.sp.gov.br) */
+    dominio: text('dominio'),
+    ativo: boolean('ativo').notNull().default(true),
+    expiraEm: timestamp('expira_em', { withTimezone: true }),
+    usos: integer('usos').notNull().default(0),
+    criadoPorId: uuid('criado_por_id'),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('convites_ambiente_idx').on(t.ambienteId)],
+);
+
+/** "Esqueci minha senha": guarda só o hash do código enviado por e-mail. */
+export const tokensSenha = pgTable(
+  'tokens_senha',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    contaId: uuid('conta_id')
+      .notNull()
+      .references(() => contas.id, { onDelete: 'cascade' }),
+    hash: text('hash').notNull().unique(),
+    expiraEm: timestamp('expira_em', { withTimezone: true }).notNull(),
+    usadoEm: timestamp('usado_em', { withTimezone: true }),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('tokens_senha_conta_idx').on(t.contaId)],
+);
+
 /**
  * Coluna de dono presente em TODAS as tabelas de dados.
  * O valor vem sozinho do contexto da requisição (set_config('app.ambiente_id')),
@@ -173,9 +269,11 @@ export const usuarios = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     ...doAmbiente(),
-    nome: text('nome').notNull(),
-    email: text('email').notNull(),
-    senhaHash: text('senha_hash'), // null quando o login é via LDAP
+    nome: text('nome').notNull(), // cópia do nome da conta (fica igual em todos os espaços)
+    email: text('email').notNull(), // cópia do e-mail da conta
+    /** a pessoa (identidade na plataforma) por trás deste usuário */
+    contaId: uuid('conta_id').references((): AnyPgColumn => contas.id, { onDelete: 'set null' }),
+    senhaHash: text('senha_hash'), // legado: a senha agora fica na conta
     origemAuth: origemAuth('origem_auth').notNull().default('LOCAL'),
     usuarioRede: text('usuario_rede'), // login do AD (sAMAccountName), em minúsculas
     receberEmail: boolean('receber_email').notNull().default(true),
@@ -201,6 +299,7 @@ export const usuarios = pgTable(
     index('usuarios_perfil_idx').on(t.perfil),
     uniqueIndex('usuarios_email_amb_uq').on(t.ambienteId, t.email),
     uniqueIndex('usuarios_usuario_rede_amb_uq').on(t.ambienteId, t.usuarioRede),
+    index('usuarios_conta_idx').on(t.contaId),
   ],
 );
 
@@ -1234,7 +1333,21 @@ export const salasRelations = relations(salas, ({ one, many }) => ({
   usuarios: many(usuarios),
 }));
 
+export const contasRelations = relations(contas, ({ many }) => ({
+  espacos: many(contaEspacos),
+}));
+
+export const contaEspacosRelations = relations(contaEspacos, ({ one }) => ({
+  conta: one(contas, { fields: [contaEspacos.contaId], references: [contas.id] }),
+  ambiente: one(ambientes, { fields: [contaEspacos.ambienteId], references: [ambientes.id] }),
+}));
+
+export const convitesRelations = relations(convites, ({ one }) => ({
+  ambiente: one(ambientes, { fields: [convites.ambienteId], references: [ambientes.id] }),
+}));
+
 export const usuariosRelations = relations(usuarios, ({ one, many }) => ({
+  conta: one(contas, { fields: [usuarios.contaId], references: [contas.id] }),
   cliente: one(clientes, { fields: [usuarios.clienteId], references: [clientes.id] }),
   setor: one(setores, { fields: [usuarios.setorId], references: [setores.id] }),
   sala: one(salas, { fields: [usuarios.salaId], references: [salas.id] }),

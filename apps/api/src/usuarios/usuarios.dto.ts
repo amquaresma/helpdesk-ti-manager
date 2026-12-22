@@ -20,9 +20,11 @@ export class CriarUsuarioDto {
   @IsEmail({}, { message: 'Informe um e-mail válido' })
   email: string;
 
+  /** Senha PROVISÓRIA, só quando o e-mail ainda não tem conta na plataforma (a pessoa troca no primeiro acesso). */
+  @IsOptional()
   @IsString()
   @MinLength(8, { message: 'A senha precisa ter pelo menos 8 caracteres' })
-  senha: string;
+  senha?: string;
 
   @IsIn(perfil.enumValues)
   perfil: Perfil;

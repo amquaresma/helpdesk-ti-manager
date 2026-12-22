@@ -1,4 +1,4 @@
-import os
+import os, re
 PASTA = os.path.dirname(os.path.abspath(__file__))
 BANCO = os.environ.get('BANCO_TESTE', 'helpdesk_teste')
 CAIXA = os.environ.get('CAIXA_EMAIL', os.path.join(PASTA, 'mocks', 'caixa.jsonl'))
@@ -77,7 +77,7 @@ time.sleep(1.5); cx=caixa(); dest=sorted(sum([m['para'] for m in cx],[]))
 ok('carlos@t.local' in dest and 'ana.ad@pgm.local' in dest and 'maria@t.local' not in dest,f'novo chamado: e-mail para a equipe de TI {dest}')
 ok(all(len(m['para'])==1 for m in cx),'um e-mail por pessoa (ninguém vê o endereço dos outros)')
 corpo=[m['dados'] for m in cx if 'carlos@t.local' in m['para']][0]
-ok('http://helpdesk.local/chamados/'+c['id'] in corpo.replace('=\r\n','').replace('=3D','='),'e-mail traz o link do chamado')
+ok(re.search(r'http://helpdesk\.local/e/[a-z0-9-]+/chamados/'+c['id'], corpo.replace('=\r\n','').replace('=3D','=')) is not None,'e-mail traz o link do chamado (dentro do espaço)')
 s,r=req('PATCH','/usuarios/me/preferencias',{'receberEmail':False},CAR); ok(r['receberEmail'] is False,'Carlos desliga os e-mails')
 open(CAIXA,'w').close()
 req('POST','/chamados',{'titulo':'Monitor piscando','descricao':'O monitor pisca de tempos em tempos','criticidade':'BAIXA','tentouReiniciar':'NAO'},MARIA); time.sleep(1.5)

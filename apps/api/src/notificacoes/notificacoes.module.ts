@@ -32,23 +32,22 @@ export class NotificacoesService {
       console.error('Falha ao criar notificação', erro);
     }
     // Sino atualiza na hora
-    this.tempoReal.paraUsuarios(destinos, 'notificacao:nova', { titulo: n.titulo, link: n.link ?? null });
+    this.tempoReal.paraSino(destinos, { titulo: n.titulo, link: n.link ?? null, ambienteId: this.ctx.atual() });
     // E-mail vai em segundo plano, e só se a operação for gravada: a tela não espera o servidor de e-mail
     this.ctx.emSegundoPlanoAposConfirmar(() => this.email.enviarNotificacao(destinos, n));
   }
 
   async listar(usuarioId: string) {
-    const [itens, [{ naoLidas }]] = await Promise.all([
-      this.db.query.notificacoes.findMany({
-        where: eq(notificacoes.usuarioId, usuarioId),
-        orderBy: desc(notificacoes.criadoEm),
-        limit: 30,
-      }),
-      this.db
-        .select({ naoLidas: count() })
-        .from(notificacoes)
-        .where(and(eq(notificacoes.usuarioId, usuarioId), eq(notificacoes.lida, false))),
-    ]);
+    // Em sequência: dentro da transação do espaço é uma conexão só
+    const itens = await this.db.query.notificacoes.findMany({
+      where: eq(notificacoes.usuarioId, usuarioId),
+      orderBy: desc(notificacoes.criadoEm),
+      limit: 30,
+    });
+    const [{ naoLidas }] = await this.db
+      .select({ naoLidas: count() })
+      .from(notificacoes)
+      .where(and(eq(notificacoes.usuarioId, usuarioId), eq(notificacoes.lida, false)));
     return { itens, naoLidas };
   }
 

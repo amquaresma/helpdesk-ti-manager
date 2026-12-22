@@ -128,8 +128,8 @@ export class PatrimonioService {
     }
     const where = and(...c);
     const porPagina = 100;
-    const [itens, [{ total }]] = await Promise.all([
-      this.db.query.ativos.findMany({
+    // Em sequência: dentro da transação do espaço é uma conexão só
+    const itens = await this.db.query.ativos.findMany({
         where,
         orderBy: [asc(ativos.tipo), asc(ativos.codigo)],
         limit: porPagina,
@@ -141,9 +141,8 @@ export class PatrimonioService {
           sala: { columns: { id: true, nome: true } },
           cliente: { columns: { id: true, nome: true } },
         },
-      }),
-      this.db.select({ total: count() }).from(ativos).where(where),
-    ]);
+      });
+    const [{ total }] = await this.db.select({ total: count() }).from(ativos).where(where);
     return { itens, total, pagina: f.pagina, porPagina };
   }
 

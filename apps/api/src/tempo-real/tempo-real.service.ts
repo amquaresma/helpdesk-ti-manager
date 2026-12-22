@@ -7,6 +7,7 @@ import { ambienteAtual, depoisDeConfirmar } from '../db/contexto';
  * Tudo sai DEPOIS que a operação é gravada: ninguém recebe aviso de algo que foi desfeito.
  *
  * Salas:  u:<usuario>  (cada pessoa)   ti:<ambiente>  (equipe de TI)   c:<chamado>  (quem está com o chamado aberto)
+ *         n:<usuario>  (só o sino: a conta escuta os de TODOS os espaços dela, em qualquer tela)
  *
  * Com mais de uma instância da API, é preciso o adaptador Redis do socket.io para os avisos
  * chegarem em quem está conectado na outra instância.
@@ -23,6 +24,12 @@ export class TempoReal {
   paraUsuarios(ids: (string | null | undefined)[], evento: string, dados?: unknown) {
     const salas = [...new Set(ids.filter((i): i is string => !!i))].map((i) => `u:${i}`);
     if (salas.length) this.emitir(salas, evento, dados);
+  }
+
+  /** Aviso do sino: chega em qualquer tela da conta (página inicial ou outro espaço). */
+  paraSino(ids: string[], dados: unknown) {
+    const salas = [...new Set(ids)].map((i) => `n:${i}`);
+    if (salas.length) this.emitir(salas, 'notificacao:nova', dados);
   }
 
   paraEquipeTi(evento: string, dados?: unknown) {

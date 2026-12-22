@@ -93,7 +93,8 @@ O sistema inteiro (front, API e tempo real) roda num **serviço só** no Render,
    - `CONTATO_RESPONSAVEL`: quem responde pela instalação, aparece nos termos e na política de privacidade (ex.: `Matheus Quaresma (seu-email@exemplo.com)`).
    - `JWT_SECRET` e `CHAVE_CRIPTOGRAFIA` são gerados sozinhos. **Não troque depois**: trocar o JWT desloga todo mundo e trocar a chave obriga a redigitar as senhas de e-mail/AD salvas.
 3. **Apply**. O primeiro deploy leva alguns minutos; a própria API cria as tabelas no Supabase. O endereço fica como `https://helpdesk-ti-xxxx.onrender.com`.
-4. Abra o endereço, clique em **Criar meu ambiente**, crie o da sua organização (ex.: `pgm`) e passe o link `https://…onrender.com/entrar/pgm` para a equipe.
+4. Abra o endereço, **crie a sua conta** e, na página inicial, **crie o espaço** da sua organização (ex.: `pgm`). Para chamar a equipe, gere um **link de convite** em *Usuários* (ou adicione as pessoas pelo e-mail).
+5. Para o **"Esqueci minha senha"** mandar e-mail, em *Environment* do serviço acrescente `SMTP_HOST`, `SMTP_PORTA`, `SMTP_USUARIO`, `SMTP_SENHA` e `SMTP_REMETENTE` (ex.: Gmail com senha de app: `smtp.gmail.com`, `587`). Sem isso, o link sai pelo e-mail configurado em algum espaço da pessoa e, se nenhum tiver, o administrador define uma senha provisória.
 
 Cada `git push` na `main` roda os testes no GitHub e, **se passarem**, o Render publica a versão nova sozinho (as migrations rodam ao iniciar).
 
@@ -146,14 +147,16 @@ Quando o uso crescer, o caminho é o plano pago do Render (sempre ligado) e o Pr
 
 ### Detalhes técnicos
 
+- **Contas da plataforma**: as tabelas `contas`, `conta_espacos`, `convites` e `tokens_senha` são da plataforma (sem `ambiente_id` de dono, sem RLS): a API só lê nelas filtrando pela conta logada ou pelo espaço atual. Tudo de dentro de um espaço continua isolado por RLS.
+
 - **Isolamento**: a migration cria o papel `helpdesk_app`, e a API trabalha com ele. Cada requisição roda numa transação marcada com o ambiente do usuário, e as políticas de **Row Level Security** do Postgres recusam qualquer linha de outro ambiente, mesmo que o código tenha um erro. Em modo multi, **a API se recusa a subir** se o RLS não estiver completo.
 - **API REST automática do Supabase**: o sistema não usa. A migration tira o acesso dos papéis `anon` e `authenticated` às tabelas; se quiser, desligue também o *Data API* nas configurações do projeto.
-- **Cadastro aberto**: no máximo 5 tentativas de criar ambiente por hora por IP. Atrás do proxy do Render, o IP real vem do cabeçalho `cf-connecting-ip` (`IP_CLIENTE_CABECALHO`).
+- **Cadastro aberto**: no máximo 5 tentativas de criar espaço e 10 contas novas por hora por IP. Atrás do proxy do Render, o IP real vem do cabeçalho `cf-connecting-ip` (`IP_CLIENTE_CABECALHO`).
 - **Variáveis** usadas pela imagem: `WEB_DIR` (pasta do front, já definida no `Dockerfile`), `CORS_ORIGENS` (só se o front ficar em outro endereço), `TRUST_PROXY`, `IP_CLIENTE_CABECALHO`, `CONTATO_RESPONSAVEL`, além das do `.env.example`.
 
-### Etiquetas QR no modo multi
+### Etiquetas QR
 
-O código `AT-00001` existe em cada ambiente, então a etiqueta leva o ambiente junto: `/p/<ambiente>/AT-00001`. Quem lê sem estar logado cai no login daquele ambiente e volta para a etiqueta.
+O código `AT-00001` existe em cada espaço, então a etiqueta leva o espaço junto: `/e/<espaço>/p/AT-00001`. Quem lê sem estar logado entra na conta e volta para a etiqueta. Etiquetas impressas antes (`/p/<ambiente>/AT-00001` ou `/p/AT-00001`) continuam funcionando.
 
 ## Estrutura
 
@@ -199,6 +202,21 @@ Toda tabela de dados tem `ambiente_id` (preenchido sozinho pelo banco) e uma pol
 3. Reinicie a API (ela aplica a migration) ou rode `npm run db:migrate -w apps/api`
 
 `npm run db:studio -w apps/api` abre uma interface para ver os dados.
+
+## Contas e espaços
+
+Uma **conta** (e-mail e senha) é a pessoa na plataforma. Com ela, a pessoa participa de quantos **espaços** quiser; cada espaço é um helpdesk separado (chamados, equipamentos, chat, relatórios), com um perfil próprio para ela em cada um.
+
+- **Página inicial** (`/`): passo a passo de primeiros passos e os cards dos espaços (perfil, avisos não lidos, chamados em aberto). Dentro de um espaço, o endereço é `/e/<espaço>/…`, então dá para ter espaços diferentes em abas diferentes. O nome do espaço, no topo do menu, troca de espaço.
+- **Iguais em toda a plataforma**: o **sino** (avisos de todos os espaços, com o nome de cada um; clicar leva para o espaço certo) e **Minha conta** (nome, e-mail, senha, sair de um espaço). O que é de cada espaço (perfil, setor, equipamentos, avisos por e-mail) fica em *Meu perfil neste espaço*.
+- **Entrar num espaço existente**:
+  - **link de convite**, gerado em *Usuários* (perfil de quem entra, só e-mails de um domínio, validade). Quem abre cria a conta ou usa a que já tem, e entra direto;
+  - **o admin adiciona o e-mail**. E-mail sem conta: a conta é criada com uma **senha provisória**, que a pessoa troca no primeiro acesso (antes disso ela não entra em nenhum outro espaço). E-mail que já tem conta: o espaço só aparece na página inicial da pessoa, e a senha continua a dela.
+- **Quem mexe no quê**: nome, e-mail e senha são da pessoa. O admin de um espaço só altera esses dados (ou define senha provisória) se a conta participa **apenas** daquele espaço; senão, a própria pessoa faz em *Minha conta* ou em *Esqueci minha senha*.
+- **Esqueci minha senha**: link de uso único, válido por 1 hora (no banco fica só o hash). Trocar a senha encerra as sessões abertas em outros aparelhos.
+- **Login de rede (AD)**: continua por espaço. Quem entra pelo AD tem uma conta de rede que vale só naquele espaço (o AD de uma organização não responde por contas de outras).
+- **Modo único** (instalação própria): o login vai direto para o espaço da organização; a página inicial fica no menu da conta.
+- **Quem já usava**: cada pessoa virou uma conta automaticamente (migration `0008`). Se o mesmo e-mail estava em mais de um ambiente com senhas diferentes, vale a senha do ambiente usado por último. Links antigos (`/entrar/<ambiente>`, `/chamados/…`) e etiquetas QR já impressas continuam funcionando.
 
 ## Perfis de acesso
 
@@ -338,7 +356,7 @@ De hora em hora a API fecha resolvidos não confirmados, abre as preventivas do 
 
 ## Testes
 
-`testes/` tem testes de ponta a ponta (mais de 450 verificações): sobem a API de verdade contra um Postgres de verdade, com AD e SMTP falsos, nos modos único e multi (inclusive o isolamento entre ambientes). Rodam no GitHub a cada push (`.github/workflows/testes.yml`), junto com a checagem de tipos, o build e a montagem da imagem da nuvem.
+`testes/` tem testes de ponta a ponta (mais de 530 verificações): sobem a API de verdade contra um Postgres de verdade, com AD e SMTP falsos, nos modos único e multi (inclusive o isolamento entre ambientes). Rodam no GitHub a cada push (`.github/workflows/testes.yml`), junto com a checagem de tipos, o build e a montagem da imagem da nuvem.
 
 Para rodar no Codespace (pare o `npm run dev:api` antes, porque usa a porta 3000):
 
@@ -370,6 +388,7 @@ As telas principais passam na verificação automática do **axe** (WCAG 2.1 AA)
 - [x] **Ambientes**: modo nuvem com vários ambientes isolados por RLS, cadastro público, Supabase (banco + storage S3)
 - [x] **Fase 4 — Comunicação**: chat em tempo real (canais, mensagens diretas, arquivos), comunicados com confirmação de leitura, incidente em massa, chamado e sino ao vivo
 - [x] **Nuvem**: um serviço só no Render (front + API + tempo real) com Supabase, despertador, backup diário criptografado, termos de uso e privacidade
+- [x] **Contas**: uma conta para vários espaços, página inicial com passo a passo, convites, senha provisória, esqueci minha senha, sino e Minha conta únicos
 - [x] **Acabamento**: telas sob demanda, revisão de acessibilidade, testes automáticos no GitHub
 - [x] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
 

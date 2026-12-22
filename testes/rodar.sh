@@ -40,6 +40,8 @@ subir() {
     DATABASE_URL="postgresql://$PGUSER:$PGPASSWORD@$PGHOST:${PGPORT:-5432}/$BANCO_TESTE" \
       MODO_AMBIENTES=$modo JWT_SECRET=troque-este-segredo ROTINAS=false PORT=3000 \
       ARMAZENAMENTO=disco UPLOADS_DIR=/tmp/helpdesk-teste-uploads WEB_DIR= \
+      SMTP_HOST=127.0.0.1 SMTP_PORTA=2525 SMTP_USUARIO=teste SMTP_SENHA=teste123 SMTP_REMETENTE='Helpdesk <plataforma@teste.local>' \
+      URL_PLATAFORMA=http://plataforma.local \
       exec node dist/main.js
   ) > "$LOG_API" 2>&1 &
   API_PID=$!
@@ -75,7 +77,7 @@ subir unico
 for s in fase2 fase21 fase3 fase4 fase5; do rodar $s; done
 
 # Modo multi: cada suíte num banco limpo
-for s in ambientes fase5_msp; do subir multi; rodar $s; done
+for s in ambientes fase5_msp contas; do subir multi; rodar $s; done
 
 [ $falhou -eq 0 ] && echo "Tudo certo." || echo "Houve falhas."
 exit $falhou

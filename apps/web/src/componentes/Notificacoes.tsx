@@ -1,18 +1,23 @@
 import { Bell } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, espacoAtual, irPara } from '../api';
 import { Notificacao } from '../tipos';
 import { useEvento } from '../tempoReal';
 import { relativo } from './chamados';
 
+/**
+ * O sino é da CONTA: mostra os avisos de todos os espaços, na página inicial e dentro de qualquer espaço.
+ * Clicar num aviso de outro espaço abre aquele espaço.
+ */
 export default function Notificacoes() {
   const navegar = useNavigate();
   const [aberto, setAberto] = useState(false);
   const [dados, setDados] = useState<{ itens: Notificacao[]; naoLidas: number }>({ itens: [], naoLidas: 0 });
   const ref = useRef<HTMLDivElement>(null);
+  const aqui = espacoAtual();
 
-  const carregar = useCallback(() => api<typeof dados>('/notificacoes').then(setDados).catch(() => {}), []);
+  const carregar = useCallback(() => api<typeof dados>('/conta/notificacoes').then(setDados).catch(() => {}), []);
 
   useEffect(() => {
     carregar();
@@ -30,11 +35,18 @@ export default function Notificacoes() {
     return () => document.removeEventListener('mousedown', fora);
   }, [aberto]);
 
+  const varios = new Set(dados.itens.map((n) => n.espaco?.slug)).size > 1 || !aqui;
+
   async function abrir(n: Notificacao) {
     setAberto(false);
-    if (!n.lida) await api(`/notificacoes/${n.id}/lida`, { metodo: 'PATCH' }).catch(() => {});
+    if (!n.lida && n.espaco) {
+      await api('/conta/notificacoes/ler', { metodo: 'POST', corpo: { itens: [{ espaco: n.espaco.slug, id: n.id }] } }).catch(() => {});
+    }
     carregar();
-    if (n.link) navegar(n.link);
+    if (!n.espaco) return;
+    const link = n.link && n.link !== '/' ? n.link : '';
+    if (n.espaco.slug === aqui) navegar(link || '/');
+    else irPara(`/e/${n.espaco.slug}${link}`);
   }
 
   return (
@@ -56,25 +68,34 @@ export default function Notificacoes() {
       </button>
 
       {aberto && (
-        <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="absolute right-0 z-50 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <p className="text-sm font-semibold text-slate-900">Notificações</p>
             {dados.naoLidas > 0 && (
-              <button onClick={() => api('/notificacoes/ler-todas', { metodo: 'POST' }).then(carregar)} className="text-xs text-primaria hover:underline">
+              <button onClick={() => api('/conta/notificacoes/ler', { metodo: 'POST', corpo: {} }).then(carregar)} className="text-xs text-primaria hover:underline">
                 Marcar todas como lidas
               </button>
             )}
           </div>
-          <ul className="max-h-96 divide-y divide-slate-50 overflow-y-auto">
+          <ul className="max-h-[28rem] divide-y divide-slate-50 overflow-y-auto">
             {dados.itens.length === 0 && <li className="px-4 py-8 text-center text-sm text-slate-500">Nada por aqui.</li>}
             {dados.itens.map((n) => (
-              <li key={n.id}>
+              <li key={`${n.espaco?.slug}:${n.id}`}>
                 <button onClick={() => abrir(n)} className={`flex w-full gap-3 px-4 py-3 text-left hover:bg-slate-50 ${n.lida ? '' : 'bg-primaria/5'}`}>
                   <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.lida ? 'bg-transparent' : 'bg-primaria'}`} />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-slate-800">{n.titulo}</span>
                     {n.texto && <span className="line-clamp-2 block text-xs text-slate-500">{n.texto}</span>}
-                    <span className="block text-[11px] text-slate-500">{relativo(n.criadoEm)}</span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                      {varios && n.espaco && (
+                        <>
+                          <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: n.espaco.corPrimaria }} aria-hidden />
+                          <span className="truncate font-medium text-slate-600">{n.espaco.nome}</span>
+                          <span aria-hidden>·</span>
+                        </>
+                      )}
+                      {relativo(n.criadoEm)}
+                    </span>
                   </span>
                 </button>
               </li>

@@ -16,12 +16,13 @@ import { ChatModule } from '../chat/chat.module';
 import { ChatService } from '../chat/chat.service';
 import { ehEquipeTi, PayloadToken, UsuarioAutenticado } from '../common/tipos';
 import { AmbienteContexto, Db, InjectDb } from '../db/db.module';
-import { usuarios } from '../db/schema';
+import { contaEspacos, contas, usuarios } from '../db/schema';
 import { TempoReal } from './tempo-real.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type SocketComUsuario = Socket & { data: { usuario: UsuarioAutenticado } };
+/** Na página inicial a conexão é só da conta (usuario vazio): recebe apenas o sino. */
+type SocketComUsuario = Socket & { data: { usuario?: UsuarioAutenticado; sinos: string[] } };
 
 /**
  * Conexão em tempo real do navegador. Entra com o mesmo token do login;
@@ -45,8 +46,9 @@ export class TempoRealGateway implements OnGatewayInit, OnGatewayConnection {
     // Autentica no aperto de mão: sem token válido, nem conecta
     servidor.use((socket, next) => {
       this.autenticar(socket).then(
-        (u) => {
-          socket.data.usuario = u;
+        (d) => {
+          socket.data.usuario = d.usuario;
+          socket.data.sinos = d.sinos;
           next();
         },
         () => next(new Error('Sessão expirada ou inválida')),
@@ -54,12 +56,21 @@ export class TempoRealGateway implements OnGatewayInit, OnGatewayConnection {
     });
   }
 
-  private async autenticar(socket: Socket): Promise<UsuarioAutenticado> {
+  private async autenticar(socket: Socket): Promise<{ usuario?: UsuarioAutenticado; sinos: string[] }> {
     const token = socket.handshake.auth?.token;
     if (typeof token !== 'string') throw new Error('sem token');
     const payload = await this.jwt.verifyAsync<PayloadToken>(token);
+    const contaId = payload.tipo === 'conta' ? payload.sub : payload.cta;
+    const conta = contaId ? await this.db.query.contas.findFirst({ where: eq(contas.id, contaId), columns: { versaoSessao: true } }) : undefined;
+    if (contaId && (!conta || conta.versaoSessao !== (payload.v ?? 1))) throw new Error('sessão antiga');
+    // O sino escuta os usuários da conta em todos os espaços dela
+    const sinos = contaId
+      ? (await this.db.select({ id: contaEspacos.usuarioId }).from(contaEspacos).where(eq(contaEspacos.contaId, contaId))).map((v) => v.id)
+      : [];
+    if (payload.tipo === 'conta') return { sinos };
     if (!payload.amb) throw new Error('token antigo');
-    const [u] = await this.ctx.executar(payload.amb, () =>
+    const amb = payload.amb;
+    const [u] = await this.ctx.executar(amb, () =>
       this.db
         .select({
           id: usuarios.id,
@@ -74,18 +85,21 @@ export class TempoRealGateway implements OnGatewayInit, OnGatewayConnection {
     );
     if (!u?.ativo) throw new Error('inativo');
     const { ativo: _a, ...resto } = u;
-    return { ...resto, ambienteId: payload.amb } as UsuarioAutenticado;
+    return { usuario: { ...resto, ambienteId: amb } as UsuarioAutenticado, sinos: sinos.length ? sinos : [u.id] };
   }
 
   handleConnection(socket: SocketComUsuario) {
     const u = socket.data.usuario;
-    void socket.join([`u:${u.id}`, `amb:${u.ambienteId}`, ...(ehEquipeTi(u.perfil) ? [`ti:${u.ambienteId}`] : [])]);
+    const sinos = (socket.data.sinos ?? []).map((id: string) => `n:${id}`);
+    if (!u) return void socket.join(sinos);
+    void socket.join([`u:${u.id}`, `amb:${u.ambienteId}`, ...(ehEquipeTi(u.perfil) ? [`ti:${u.ambienteId}`] : []), ...sinos]);
   }
 
   /** Abriu a tela de um chamado: passa a receber as mudanças dele (se puder ver). */
   @SubscribeMessage('chamado:acompanhar')
   async acompanhar(@ConnectedSocket() socket: SocketComUsuario, @MessageBody() id: unknown) {
     const u = socket.data.usuario;
+    if (!u) return { ok: false };
     if (typeof id !== 'string' || !UUID.test(id)) return { ok: false };
     try {
       await this.ctx.executar(u.ambienteId, () => this.chamados.detalhar(id, u));
@@ -106,6 +120,7 @@ export class TempoRealGateway implements OnGatewayInit, OnGatewayConnection {
   @SubscribeMessage('chat:digitando')
   async digitando(@ConnectedSocket() socket: SocketComUsuario, @MessageBody() conversaId: unknown) {
     const u = socket.data.usuario;
+    if (!u) return;
     if (typeof conversaId !== 'string' || !UUID.test(conversaId)) return;
     try {
       const membros = await this.ctx.executar(u.ambienteId, () => this.chat.membrosSeParticipa(conversaId, u.id));

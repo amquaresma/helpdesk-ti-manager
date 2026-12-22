@@ -7,12 +7,35 @@ export interface UsuarioAutenticado {
   perfil: Perfil;
   clienteId: string | null;
   ambienteId: string;
+  /** a conta da plataforma por trás deste usuário */
+  contaId?: string | null;
 }
 
+/** Quem está logado na plataforma (fora de um espaço). */
+export interface ContaAutenticada {
+  id: string;
+  email: string;
+  nome: string;
+  origem: 'LOCAL' | 'LDAP';
+  senhaProvisoria: boolean;
+  /** quando a requisição veio de dentro de um espaço */
+  ambienteId?: string;
+}
+
+/**
+ * Dois tipos de sessão:
+ *  - da conta (tipo "conta"): página inicial, minha conta, notificações de todos os espaços;
+ *  - de um espaço (amb): tudo de dentro do espaço; leva junto a conta (cta).
+ * "v" é a versão da sessão da conta: trocar a senha derruba as sessões antigas.
+ */
 export interface PayloadToken {
   sub: string;
-  /** ambiente do usuário */
-  amb: string;
+  /** ambiente (espaço) do usuário */
+  amb?: string;
+  /** conta da plataforma */
+  cta?: string;
+  tipo?: 'conta';
+  v?: number;
 }
 
 export const NOMES_PERFIL: Record<Perfil, string> = {
