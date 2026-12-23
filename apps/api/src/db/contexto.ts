@@ -30,8 +30,12 @@ export function definirPapelApp(usar: boolean) {
 }
 
 /** "unico" (padrão, instalação própria) ou "multi" (nuvem: qualquer um cria o seu ambiente). */
+/**
+ * multi (padrão): plataforma com contas e vários espaços (a nuvem, o Codespace).
+ * unico: instalação própria de UMA organização (o docker compose de produção já define).
+ */
 export function modoAmbientes(): 'unico' | 'multi' {
-  return process.env.MODO_AMBIENTES === 'multi' ? 'multi' : 'unico';
+  return process.env.MODO_AMBIENTES === 'unico' ? 'unico' : 'multi';
 }
 
 export function ambienteAtual(): string {

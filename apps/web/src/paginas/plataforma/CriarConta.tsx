@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, irPara, salvarTokenEspaco, voltaSegura } from '../../api';
@@ -89,7 +89,7 @@ export default function CriarConta() {
       rodape={
         <>
           Já tem conta?{' '}
-          <Link to={`/entrar${busca.toString() ? `?${busca}` : ''}`} className="font-medium text-blue-700 hover:underline">
+          <Link to={`/entrar${busca.toString() ? `?${busca}` : ''}`} className="font-semibold text-caneta hover:underline">
             Entrar
           </Link>
         </>
@@ -112,18 +112,18 @@ export default function CriarConta() {
             <input type="checkbox" required checked={aceite} onChange={(e) => setAceite(e.target.checked)} className="mt-0.5 h-4 w-4" />
             <span>
               Li e aceito os{' '}
-              <a href="/termos-de-uso" target="_blank" rel="noreferrer" className="text-blue-700 underline underline-offset-2">termos de uso</a> e a{' '}
-              <a href="/privacidade" target="_blank" rel="noreferrer" className="text-blue-700 underline underline-offset-2">política de privacidade</a>.
+              <a href="/termos-de-uso" target="_blank" rel="noreferrer" className="text-caneta underline underline-offset-2">termos de uso</a> e a{' '}
+              <a href="/privacidade" target="_blank" rel="noreferrer" className="text-caneta underline underline-offset-2">política de privacidade</a>.
             </span>
           </label>
         )}
         <Alerta>{erro}</Alerta>
         <BotaoGrande type="submit" disabled={enviando || (multi && !aceite)}>
-          {enviando ? 'Criando…' : convite ? <>Criar conta e entrar <ArrowRight size={16} /></> : <>Criar conta <ArrowRight size={16} /></>}
+          {enviando ? 'Criando…' : convite ? <>Criar conta e entrar</> : <>Criar conta</>}
         </BotaoGrande>
-        <ul className="space-y-1 pt-1 text-xs text-slate-500">
+        <ul className="space-y-1 pt-1 text-xs text-slate-600 lg:hidden">
           {['Crie quantos espaços quiser', 'Entre nos espaços para os quais for convidado', 'Os dados de cada espaço ficam separados'].map((t) => (
-            <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={13} className="text-emerald-600" /> {t}</li>
+            <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={13} className="text-feito" /> {t}</li>
           ))}
         </ul>
       </form>

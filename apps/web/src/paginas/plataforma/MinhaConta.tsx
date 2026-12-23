@@ -21,7 +21,7 @@ function Aviso({ msg }: { msg: Msg }) {
 
 function Secao({ icone, titulo, descricao, children }: { icone: ReactNode; titulo: string; descricao?: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white">
+    <section className="rounded-md border border-slate-200 bg-white">
       <div className="border-b border-slate-100 px-6 py-4">
         <h2 className="flex items-center gap-2 font-semibold text-slate-900">{icone} {titulo}</h2>
         {descricao && <p className="mt-0.5 text-sm text-slate-600">{descricao}</p>}
@@ -98,7 +98,7 @@ export default function MinhaConta() {
             {rede ? (
               <div className="space-y-2 text-sm text-slate-700">
                 <p><span className="text-slate-500">Nome:</span> {conta.nome}</p>
-                <p className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-slate-600">
+                <p className="flex items-start gap-2 rounded-md bg-slate-50 p-3 text-slate-600">
                   <Network size={16} className="mt-0.5 shrink-0" />
                   Você entra com o usuário de rede (AD) de um espaço. Nome, e-mail e senha vêm de lá: para mudar, fale com a TI.
                 </p>
@@ -143,14 +143,14 @@ export default function MinhaConta() {
               <ul className="divide-y divide-slate-100">
                 {espacos.map((e) => (
                   <li key={e.slug} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
-                    <span className="h-8 w-8 shrink-0 rounded-lg" style={{ background: e.ativo ? e.corPrimaria : '#94a3b8' }} aria-hidden />
+                    <span className="h-8 w-8 shrink-0 rounded-md" style={{ background: e.ativo ? e.corPrimaria : '#94a3b8' }} aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-slate-900">{e.nome}</span>
                       <span className="block text-xs text-slate-600">{e.ativo && e.perfil ? NOMES_PERFIL[e.perfil] : 'Acesso desativado'}</span>
                     </span>
                     {e.ativo && (
                       <>
-                        <a href={`/e/${e.slug}`} className="text-sm font-medium text-blue-700 hover:underline">Abrir</a>
+                        <a href={`/e/${e.slug}`} className="text-sm font-semibold text-caneta hover:underline">Abrir</a>
                         <a href={`/e/${e.slug}/perfil`} className="text-sm text-slate-700 hover:underline">Meu perfil lá</a>
                       </>
                     )}

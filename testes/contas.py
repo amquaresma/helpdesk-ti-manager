@@ -167,6 +167,7 @@ try: os.remove(CAIXA)
 except FileNotFoundError: pass
 s, r = req('POST', '/conta/esqueci-senha', {'email': 'ninguem@x.local'}); ok(s == 200 and r == {'ok': True}, 'e-mail sem conta: mesma resposta (não revela quem tem conta)')
 s, r = req('POST', '/conta/esqueci-senha', {'email': 'MATHEUS@x.local'}); ok(s == 200, 'pede o link')
+ok('linkDesenvolvimento' not in r, 'com e-mail configurado, o link só vai por e-mail (nunca na resposta)')
 time.sleep(1.5)
 msgs = [m for m in caixa() if 'matheus@x.local' in m['para']]
 ok(len(msgs) == 1 and not [m for m in caixa() if 'ninguem@x.local' in m['para']], 'só a conta existente recebe e-mail')

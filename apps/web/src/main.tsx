@@ -229,9 +229,11 @@ createRoot(document.getElementById('root')!).render(
     ) : (
       <BrowserRouter>
         <ProvedorConta>
-          <Suspense fallback={carregandoTela}>
-            <AppPlataforma />
-          </Suspense>
+          <div className="font-plataforma">
+            <Suspense fallback={carregandoTela}>
+              <AppPlataforma />
+            </Suspense>
+          </div>
         </ProvedorConta>
       </BrowserRouter>
     )}

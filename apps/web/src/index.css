@@ -1,8 +1,44 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/schibsted-grotesk';
 
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Páginas da plataforma (fora dos espaços) */
+  --font-plataforma: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --color-primaria: var(--cor-primaria);
+  --color-tinta: #16213a; /* texto e painéis escuros */
+  --color-caneta: #1d4ed8; /* ações e links (azul de caneta esferográfica) */
+  --color-caneta-escura: #1e40af;
+  --color-papel: #eef1f4; /* fundo de seções */
+  --color-etiqueta: #f5c542; /* só no ticket */
+  --color-feito: #1e7a4c;
+}
+
+/* Foco visível em tudo (teclado) */
+.font-plataforma :is(a, button, [tabindex], summary):focus-visible {
+  outline: 2px solid var(--color-caneta);
+  outline-offset: 2px;
+}
+
+/* Borda picotada do ticket de atendimento */
+.picote {
+  background-image: radial-gradient(circle at 6px 0, transparent 5px, #fff 5.5px);
+  background-size: 12px 8px;
+  background-repeat: repeat-x;
+}
+
+/* Etiqueta de patrimônio: alumínio escovado */
+.aluminio {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 1px, transparent 1px 3px),
+    linear-gradient(160deg, #e4e8ed 0%, #f8f9fb 38%, #d3d9e0 72%, #e9ecf0 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 :root {

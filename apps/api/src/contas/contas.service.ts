@@ -237,11 +237,13 @@ export class ContasService {
     const resposta = { ok: true };
     const c = await this.auth.contaPorEmail(email);
     if (!c) return resposta;
-    // Um e-mail por conta a cada 2 minutos (evita encher a caixa de alguém)
+    // Um e-mail por conta a cada 2 minutos (evita encher a caixa de alguém).
+    // Em desenvolvimento sem SMTP nada vai para caixa nenhuma, então não precisa esperar.
+    const devSemSmtp = process.env.NODE_ENV !== 'production' && !EmailService.smtpDaPlataforma();
     const recente = await this.db.query.tokensSenha.findFirst({
       where: and(eq(tokensSenha.contaId, c.id), gt(tokensSenha.criadoEm, new Date(Date.now() - 2 * 60 * 1000))),
     });
-    if (recente) return resposta;
+    if (recente && !devSemSmtp) return resposta;
 
     const token = randomBytes(32).toString('base64url');
     await this.db.insert(tokensSenha).values({ contaId: c.id, hash: hashToken(token), expiraEm: new Date(Date.now() + VALIDADE_LINK_MS) });
@@ -261,7 +263,15 @@ export class ContasService {
       },
       espacos,
     );
-    if (!enviado) this.log.warn(`Nenhum e-mail configurado para enviar a redefinição de senha de ${c.email}`);
+    if (enviado) return resposta;
+    this.log.warn(`Nenhum e-mail configurado para enviar a redefinição de senha de ${c.email}`);
+    // Desenvolvimento (Codespace) sem SMTP: o link volta para a tela, para dar para testar.
+    // Em produção NUNCA: devolver o link entregaria a conta para quem digitou o e-mail.
+    if (process.env.NODE_ENV !== 'production') {
+      const link = `${base}/redefinir-senha?token=${token}`;
+      this.log.log(`[desenvolvimento] link de redefinição para ${c.email}: ${link}`);
+      return { ...resposta, linkDesenvolvimento: link };
+    }
     return resposta;
   }
 

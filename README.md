@@ -4,11 +4,11 @@ Plataforma de gestão de TI: chamados, armário digital (base de conhecimento), 
 
 **Dois jeitos de rodar, com o mesmo código:**
 
-| | Instalação própria (`MODO_AMBIENTES=unico`, padrão) | Nuvem (`MODO_AMBIENTES=multi`) |
+| | Plataforma (`MODO_AMBIENTES=multi`, padrão) | Instalação própria (`MODO_AMBIENTES=unico`) |
 |---|---|---|
-| Para quem | Uma organização instala no próprio servidor | Você hospeda uma vez e cada equipe de TI cria o seu ambiente |
-| Primeira tela | Assistente de instalação | "Entre no seu ambiente" / "Criar meu ambiente" |
-| Login | Em qualquer endereço | `/entrar/<ambiente>` (ex.: `/entrar/pgm-sp`) |
+| Para quem | Você hospeda uma vez (nuvem, Codespace) e cada equipe cria o seu espaço | Uma organização instala no próprio servidor (o `docker compose` de produção já usa este) |
+| Primeira tela | Apresentação, com **Criar conta** e **Entrar** | Assistente de instalação |
+| Login | Uma conta para todos os espaços; cada espaço fica em `/e/<espaço>` | Em qualquer endereço, direto no único espaço |
 | Dados | No banco da organização | Num banco só (ex.: Supabase), **separados por ambiente pelo próprio Postgres** |
 
 Cada ambiente escolhe, ao ser criado, como a TI trabalha:
@@ -49,9 +49,11 @@ npm run dev:api    # API em http://localhost:3000/api (aplica as migrations sozi
 npm run dev:web    # Front em http://localhost:5173
 ```
 
-Abra o front e o **assistente de instalação** aparece: nome da organização, cor, modo (TI interna/MSP) e a conta do administrador.
+Abra o front e a **apresentação** aparece: clique em **Criar conta**, veja o passo a passo e crie o seu espaço (nome, cor, modo TI interna/MSP).
 
-Para testar o **modo nuvem** localmente, coloque `MODO_AMBIENTES=multi` no `apps/api/.env` e reinicie a API: a primeira tela vira "Entre no seu ambiente", com o link **Criar meu ambiente**.
+**Esqueci minha senha sem SMTP**: em desenvolvimento, se não houver e-mail configurado, o link de redefinição aparece na própria tela (e no log da API), para dar para testar. Em produção (`NODE_ENV=production`) ele **só** vai por e-mail.
+
+Para testar a **instalação própria** (uma organização só, com assistente de instalação), coloque `MODO_AMBIENTES=unico` no `apps/api/.env` e reinicie a API.
 
 Para pular o assistente e já ter dados de exemplo: `npm run db:seed` (com o banco vazio, depois de `npm run db:migrate`). Ele cria o ambiente `demo` (no modo multi, entre por `/entrar/demo`). Vem com equipe, chamados e procedimentos de exemplo. Todos usam a senha `senha1234`:
 
@@ -356,7 +358,7 @@ De hora em hora a API fecha resolvidos não confirmados, abre as preventivas do 
 
 ## Testes
 
-`testes/` tem testes de ponta a ponta (mais de 530 verificações): sobem a API de verdade contra um Postgres de verdade, com AD e SMTP falsos, nos modos único e multi (inclusive o isolamento entre ambientes). Rodam no GitHub a cada push (`.github/workflows/testes.yml`), junto com a checagem de tipos, o build e a montagem da imagem da nuvem.
+`testes/` tem testes de ponta a ponta (mais de 535 verificações): sobem a API de verdade contra um Postgres de verdade, com AD e SMTP falsos, nos modos único e multi (inclusive o isolamento entre ambientes). Rodam no GitHub a cada push (`.github/workflows/testes.yml`), junto com a checagem de tipos, o build e a montagem da imagem da nuvem.
 
 Para rodar no Codespace (pare o `npm run dev:api` antes, porque usa a porta 3000):
 
@@ -389,9 +391,15 @@ As telas principais passam na verificação automática do **axe** (WCAG 2.1 AA)
 - [x] **Fase 4 — Comunicação**: chat em tempo real (canais, mensagens diretas, arquivos), comunicados com confirmação de leitura, incidente em massa, chamado e sino ao vivo
 - [x] **Nuvem**: um serviço só no Render (front + API + tempo real) com Supabase, despertador, backup diário criptografado, termos de uso e privacidade
 - [x] **Contas**: uma conta para vários espaços, página inicial com passo a passo, convites, senha provisória, esqueci minha senha, sino e Minha conta únicos
+- [x] **Visual da plataforma**: apresentação, página inicial, passo a passo e telas de conta redesenhados (fonte Schibsted Grotesk embutida), rodapé com o autor (edite em `apps/web/src/autor.ts`)
 - [x] **Acabamento**: telas sob demanda, revisão de acessibilidade, testes automáticos no GitHub
 - [x] **Fase 5 — Gestão**: relatórios e indicadores, manutenção preventiva, fornecedores e contratos, horas e contratos do MSP, planta baixa
 
 ## Licença
 
 MIT
+
+## Autor
+
+Feito por **Matheus Rodrigues Quaresma**, desenvolvedor e suporte de TI em São Paulo/SP.
+[LinkedIn](https://www.linkedin.com/in/matheus-quaresma-/) · [GitHub](https://github.com/amquaresma)

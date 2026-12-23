@@ -1,4 +1,4 @@
-import { ArrowRight, Network } from 'lucide-react';
+import { Network } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, irPara, voltaSegura } from '../../api';
@@ -89,8 +89,8 @@ export default function Entrar() {
       }
       topo={
         espaco?.nomeOrganizacao && (
-          <div className="mb-6 flex items-center gap-3 rounded-xl border border-slate-200 p-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white" style={{ background: espaco.corPrimaria }}>
+          <div className="mb-6 flex items-center gap-3 rounded-md border border-slate-200 p-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-sm font-semibold text-white" style={{ background: espaco.corPrimaria }}>
               {espaco.nomeOrganizacao.slice(0, 2).toUpperCase()}
             </span>
             <span className="min-w-0">
@@ -104,7 +104,7 @@ export default function Entrar() {
         podeCriar ? (
           <>
             Ainda não tem conta?{' '}
-            <Link to={`/criar-conta${volta ? `?${volta}` : ''}`} className="font-medium text-blue-700 hover:underline">
+            <Link to={`/criar-conta${volta ? `?${volta}` : ''}`} className="font-semibold text-caneta hover:underline">
               Criar conta
             </Link>
           </>
@@ -127,20 +127,20 @@ export default function Entrar() {
         <div>
           <CampoSenha rotulo="Senha" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
           <div className="mt-1.5 text-right">
-            <Link to={`/esqueci-senha${login.includes('@') ? `?email=${encodeURIComponent(login)}` : ''}`} className="text-sm text-blue-700 hover:underline">
+            <Link to={`/esqueci-senha${login.includes('@') ? `?email=${encodeURIComponent(login)}` : ''}`} className="text-sm text-caneta hover:underline">
               Esqueci minha senha
             </Link>
           </div>
         </div>
         {loginRede && (
-          <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          <p className="flex items-start gap-2 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
             <Network size={14} className="mt-0.5 shrink-0" />
             Neste espaço dá para entrar também com o usuário e a senha do computador (rede).
           </p>
         )}
         <Alerta>{erro}</Alerta>
         <BotaoGrande type="submit" disabled={enviando}>
-          {enviando ? 'Entrando…' : <>Entrar <ArrowRight size={16} /></>}
+          {enviando ? 'Entrando…' : <>Entrar</>}
         </BotaoGrande>
       </form>
     </TelaAutenticacao>

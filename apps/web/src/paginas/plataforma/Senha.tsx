@@ -12,6 +12,7 @@ export function EsqueciSenha() {
   const [busca] = useSearchParams();
   const [email, setEmail] = useState(busca.get('email') ?? '');
   const [enviado, setEnviado] = useState(false);
+  const [linkDev, setLinkDev] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -20,7 +21,8 @@ export function EsqueciSenha() {
     setErro('');
     setEnviando(true);
     try {
-      await api('/conta/esqueci-senha', { metodo: 'POST', token: null, corpo: { email } });
+      const r = await api<{ ok: boolean; linkDesenvolvimento?: string }>('/conta/esqueci-senha', { metodo: 'POST', token: null, corpo: { email } });
+      setLinkDev(r?.linkDesenvolvimento ?? '');
       setEnviado(true);
     } catch (e) {
       setErro((e as Error).message);
@@ -33,14 +35,23 @@ export function EsqueciSenha() {
     return (
       <TelaAutenticacao
         titulo="Confira o seu e-mail"
-        topo={<span className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"><MailCheck size={24} /></span>}
+        topo={<span className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-papel text-feito"><MailCheck size={24} /></span>}
         subtitulo={<>Se existir uma conta com <strong>{email}</strong>, mandamos um link para criar uma senha nova. Ele vale por 1 hora.</>}
       >
-        <ul className="space-y-2 text-sm text-slate-600">
-          <li>• Não chegou em alguns minutos? Olhe a caixa de spam.</li>
-          <li>• Ainda nada? O administrador do seu espaço pode definir uma senha provisória para você.</li>
+        {linkDev && (
+          <div className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            <p className="font-semibold">Modo de desenvolvimento: o e-mail não foi enviado</p>
+            <p className="mt-1">Não há SMTP configurado, então o link aparece aqui (em produção ele só vai por e-mail).</p>
+            <a href={linkDev} className="mt-3 inline-block rounded-md bg-tinta px-3 py-2 font-semibold text-white hover:bg-slate-800">
+              Abrir o link de redefinição
+            </a>
+          </div>
+        )}
+        <ul className="space-y-2.5 border-t border-slate-200 pt-4 text-sm text-slate-600">
+          <li>Não chegou em alguns minutos? Olhe a caixa de spam.</li>
+          <li>Ainda nada? O administrador do seu espaço pode definir uma senha provisória para você.</li>
         </ul>
-        <Link to="/entrar" className="mt-8 flex items-center justify-center gap-1.5 text-sm font-medium text-blue-700 hover:underline">
+        <Link to="/entrar" className="mt-8 inline-flex items-center gap-1.5 text-sm font-semibold text-caneta hover:underline">
           <ArrowLeft size={15} /> Voltar para entrar
         </Link>
       </TelaAutenticacao>
@@ -51,7 +62,7 @@ export function EsqueciSenha() {
     <TelaAutenticacao
       titulo="Esqueci minha senha"
       subtitulo="Informe o e-mail da sua conta. Vamos mandar um link para você criar uma senha nova."
-      rodape={<Link to="/entrar" className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:underline"><ArrowLeft size={15} /> Voltar para entrar</Link>}
+      rodape={<Link to="/entrar" className="inline-flex items-center gap-1.5 font-semibold text-caneta hover:underline"><ArrowLeft size={15} /> Voltar para entrar</Link>}
     >
       <form onSubmit={enviar} className="space-y-4">
         <CampoTexto rotulo="E-mail" type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -99,9 +110,9 @@ export function RedefinirSenha() {
   return (
     <TelaAutenticacao
       titulo="Criar uma senha nova"
-      topo={<span className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-700"><KeyRound size={22} /></span>}
+      topo={<span className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-papel text-tinta"><KeyRound size={22} /></span>}
       subtitulo="A senha nova vale para todos os seus espaços. As sessões abertas em outros aparelhos são encerradas."
-      rodape={<Link to="/esqueci-senha" className="text-blue-700 hover:underline">Pedir outro link</Link>}
+      rodape={<Link to="/esqueci-senha" className="text-caneta hover:underline">Pedir outro link</Link>}
     >
       <FormNovaSenha
         rotulo="Salvar e entrar"
@@ -126,7 +137,7 @@ export function CriarSenha() {
   return (
     <TelaAutenticacao
       titulo={`Olá, ${conta.nome.split(' ')[0]}! Crie a sua senha`}
-      topo={<span className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-700"><KeyRound size={22} /></span>}
+      topo={<span className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-papel text-tinta"><KeyRound size={22} /></span>}
       subtitulo={
         conta.senhaProvisoria
           ? 'Sua conta foi criada por um administrador com uma senha provisória. Escolha a sua senha para continuar: só você vai saber qual é.'

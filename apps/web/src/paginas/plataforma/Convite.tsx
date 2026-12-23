@@ -1,4 +1,4 @@
-import { ArrowRight, Mail, ShieldCheck } from 'lucide-react';
+import { Mail, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, irPara, salvarTokenEspaco } from '../../api';
@@ -17,10 +17,10 @@ export interface InfoConvite {
 
 export function CartaoConvite({ c }: { c: InfoConvite }) {
   return (
-    <div className="mb-6 overflow-hidden rounded-xl border border-slate-200">
+    <div className="mb-6 overflow-hidden rounded-md border border-slate-200">
       <div className="h-1.5" style={{ background: c.espaco.corPrimaria }} />
       <div className="flex items-center gap-3 p-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white" style={{ background: c.espaco.corPrimaria }}>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-sm font-semibold text-white" style={{ background: c.espaco.corPrimaria }}>
           {c.espaco.nome.slice(0, 2).toUpperCase()}
         </span>
         <span className="min-w-0">
@@ -64,7 +64,7 @@ export default function Convite() {
         {erro && (
           <>
             <Alerta>{erro}</Alerta>
-            <Link to="/" className="mt-6 block text-center text-sm text-blue-700 hover:underline">Ir para a página inicial</Link>
+            <Link to="/" className="mt-6 block text-center text-sm text-caneta hover:underline">Ir para a página inicial</Link>
           </>
         )}
       </TelaAutenticacao>
@@ -80,7 +80,7 @@ export default function Convite() {
     >
       {conta ? (
         <div className="space-y-4">
-          <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+          <p className="flex items-start gap-2 rounded-md bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
             <ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-600" />
             <span>
               Você vai entrar como <strong>{conta.nome}</strong> ({conta.email}). O espaço aparece na sua página inicial.
@@ -91,18 +91,18 @@ export default function Convite() {
           )}
           <Alerta>{erro}</Alerta>
           <BotaoGrande onClick={aceitar} disabled={entrando}>
-            {entrando ? 'Entrando…' : <>Aceitar e entrar <ArrowRight size={16} /></>}
+            {entrando ? 'Entrando…' : <>Aceitar e entrar</>}
           </BotaoGrande>
           <Link to="/" className="block text-center text-sm text-slate-600 hover:underline">Agora não</Link>
         </div>
       ) : (
         <div className="space-y-3">
           <Link to={`/criar-conta?convite=${encodeURIComponent(codigo)}`} className="block">
-            <BotaoGrande type="button">Criar conta e entrar <ArrowRight size={16} /></BotaoGrande>
+            <BotaoGrande type="button">Criar conta e entrar</BotaoGrande>
           </Link>
           <Link
             to={`/entrar?volta=${encodeURIComponent(volta)}`}
-            className="flex w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="flex w-full items-center justify-center rounded-md border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Já tenho conta
           </Link>
